@@ -13,7 +13,7 @@ It is no longer the current ownership roadmap.
   manifest, and builder fleet were retired in #528.
 - `cancer_reference_expression()` delegates to oncoref; the ownership and
   validation details live in
-  [reference-expression-parity.md](reference-expression-parity.md).
+  [reference-expression-parity.md](../../docs/reference-expression-parity.md).
 - `pirlygenes build` now redirects maintainers to
   `oncoref.expression_builders`; `pirlygenes downloads` inspects and fetches
   `oncoref.source_matrices`.

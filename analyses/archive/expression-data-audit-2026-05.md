@@ -9,7 +9,7 @@
 
 Cross-reference of the cancer-type registry against actual bundled
 expression data and the YAML source registry. Companion to
-`docs/expression-data-refresh-plan.md` — the audit defines the work
+`expression-data-refresh-plan.md` — the audit defines the work
 queue for plan milestones 1–8.
 
 ## Update — 2026-05-26 evening (post Status-B sweep)
