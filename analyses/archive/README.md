@@ -30,3 +30,9 @@ cancer_expression_reference_status("SARC_OS")  # per-code status incl. candidate
   work-queue for the refresh project (implemented).
 - `cancer-type-ontology-audit-2026-05.md` — Phase-C registry ontology audit +
   restructure plan (implemented).
+- `expression-data-refresh-plan.md` — historical implementation log for the
+  expression-data refresh (ownership moved to `oncoref`).
+- `phase-c-deploy-checklist.md` — maintainer data-bundle and PyPI release
+  checklist (automated by `scripts/release.py`).
+- `openvax-current-stack-plan.md` — October 2026 OpenVax stack alignment plan
+  and bundle compatibility evidence (#652).

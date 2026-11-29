@@ -31,17 +31,17 @@ detail.
   multi-source evidence.
 - [recount3 integration](recount3-integration.md) — why selected GEO sources use
   recount3, what it covers, and how oncoref owns the rebuild path.
-- [Expression-data refresh plan](expression-data-refresh-plan.md) — historical
+- [Expression-data refresh plan](../analyses/archive/expression-data-refresh-plan.md) — historical
   implementation log and the resulting current ownership model.
 
 ## Operate and audit releases
 
-- [Data-bundle deploy checklist](phase-c-deploy-checklist.md) — release ordering,
+- [Data-bundle deploy checklist](../analyses/archive/phase-c-deploy-checklist.md) — release ordering,
   validation, and publication.
 - [Reference-expression full audit report](reference-expression-delegation-557.md)
   and [per-code CSV](reference-expression-delegation-557.csv) — generated parity
   evidence for the pinned oncoref release.
-- [Figure-set audit](figure-audit.md) — historical inventory and consolidation
+- [Figure-set audit](../analyses/audits/figure-audit.md) — historical inventory and consolidation
   recommendations for the retired pirlygenes sample runner.
 - [Dated audit artifacts](../analyses/audits/) and
   [archived point-in-time snapshots](../analyses/archive/README.md) — frozen

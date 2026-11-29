@@ -1,6 +1,6 @@
 """Guarded release of pirlygenes — data bundle + PyPI + tag.
 
-Replaces the manual `docs/phase-c-deploy-checklist.md` dance (and the bare
+Replaces the manual `analyses/archive/phase-c-deploy-checklist.md` dance (and the bare
 `deploy.sh`) with one ordered, re-runnable command that does the right thing
 whether or not the data bundle changed. Published package versions are rejected;
 a partial data upload from the same commit can be reused.

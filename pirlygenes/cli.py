@@ -24,7 +24,7 @@ no source builder or shard writer.
 Pattern matches ``trufflepig/cli.py``: stdlib argparse + per-command
 ``cmd_*`` handlers + a dispatch dict in :func:`main`.
 
-See ``docs/expression-data-refresh-plan.md`` for the multi-session
+See ``analyses/archive/expression-data-refresh-plan.md`` for the multi-session
 roadmap that drives this CLI's surface.
 """
 
@@ -75,7 +75,7 @@ still works.
 
 _NOT_IMPLEMENTED_MESSAGE = (
     "{subcommand!r} is scaffolded but not implemented in this release. "
-    "See docs/expression-data-refresh-plan.md milestone {milestone}."
+    "See analyses/archive/expression-data-refresh-plan.md milestone {milestone}."
 )
 
 

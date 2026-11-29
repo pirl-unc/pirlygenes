@@ -24,7 +24,7 @@ fetcher/builder script.
 This is the "find one or more sources for each one" deliverable for
 the expression-data refresh project. See also:
 - `expression-data-audit-2026-05.md` for the bucket-level summary.
-- `../expression-data-refresh-plan.md` for the rolling milestone
+- `expression-data-refresh-plan.md` for the rolling milestone
   plan.
 
 ## Headline counts (after current session)

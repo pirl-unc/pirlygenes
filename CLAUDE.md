@@ -62,7 +62,7 @@ History: 5.0.x removed pirlygenes' CLI entirely; 5.1.x restored
 expression data + transforms; 5.2.x (in progress) restored the CLI
 *for cohort-level operations only*, while keeping the per-sample
 `analyze` family in trufflepig. The expression-data refresh project
-in `docs/expression-data-refresh-plan.md` drives the build-out.
+in `analyses/archive/expression-data-refresh-plan.md` drives the build-out.
 
 ## ENSG ID convention
 
