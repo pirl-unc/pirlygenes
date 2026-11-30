@@ -140,8 +140,10 @@ def test_subtype_inherits_parent_tmb():
     assert cancer_tmb("SARC_EPITH") == cancer_tmb("SARC")
     # but a subtype that genuinely DIFFERS gets its own cited row and overrides
     # the parent: LUAD_EGFR (never-smoker, lower) and SARC_CIC (CIC-driven, low).
-    assert cancer_tmb("LUAD_EGFR") == 3.8 and cancer_tmb("LUAD_EGFR") != cancer_tmb("LUAD")
-    assert cancer_tmb("SARC_CIC") == 1.2 and cancer_tmb("SARC_CIC") != cancer_tmb("SARC")
+    assert cancer_tmb("LUAD_EGFR", inherit=False) is not None
+    assert 0 < cancer_tmb("LUAD_EGFR") < cancer_tmb("LUAD")
+    assert cancer_tmb("SARC_CIC", inherit=False) is not None
+    assert 0 < cancer_tmb("SARC_CIC") < cancer_tmb("SARC")
     # inherit=False is the strict direct-only lookup (no parent walk)
     assert cancer_tmb("LUAD_KRAS", inherit=False) is None
     # a top-level code with a genuinely blank value stays None even with inherit

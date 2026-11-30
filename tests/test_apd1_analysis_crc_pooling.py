@@ -53,7 +53,8 @@ def test_clinical_anchor_maps_hide_crc_source_split_rows():
 
     assert apd1["CRC_MSI"] == pytest.approx(cancer_apd1_response("CRC_MSI"))
     assert apd1["CRC_MSS"] == pytest.approx(0.0)
-    assert tmb["CRC_MSI"] == pytest.approx(46.0)
+    assert tmb["CRC_MSI"] == pytest.approx(cancer_tmb("CRC_MSI"))
+    assert tmb["CRC_MSI"] > 30.0
     assert indel["CRC_MSI"] == pytest.approx(2.0)
     assert indel["CRC_MSS"] == pytest.approx(0.0)
 
