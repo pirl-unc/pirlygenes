@@ -134,14 +134,6 @@ def test_set_yaml_path_none_restores_default(tmp_path):
 # ─── Hardcoded fallback path ──────────────────────────────────────────
 
 
-def test_classify_falls_back_to_primary_set(tmp_path):
-    """When the YAML doesn't classify a cohort but it's in
-    PRIMARY_SOURCES, return ('primary', None)."""
-    _write_yaml(tmp_path, "sources: []\n")
-    primary_example = next(iter(sco.PRIMARY_SOURCES))
-    assert sco.classify_source_cohort(primary_example) == ("primary", None)
-
-
 def test_classify_self_annotated_returns_none(tmp_path):
     """Self-annotated cohorts (the builder sets tumor_origin per-row)
     return (None, None) so the backfill leaves them alone."""

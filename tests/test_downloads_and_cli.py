@@ -382,16 +382,6 @@ def test_cli_build_reports_newly_published_mmnst_matrix():
     assert "SARC_MMNST" in err
 
 
-def test_cli_build_ambiguous_cancer_code_lists_candidates():
-    # CTCL is the cancer_code under exactly one source (gse171811-ctcl),
-    # so it disambiguates cleanly. But there's no real "multi-source"
-    # cancer code in the registry today; ensure single-match works.
-    # (Negative path: explicit ambiguity would just check the error
-    # contains "multiple sources" — leaving that to the dispatcher
-    # docstring rather than a fixture.)
-    pass
-
-
 def test_cli_plot_requires_an_action():
     # `plot` is now implemented; with no action it prints a usage line naming
     # the available actions and exits non-zero.
