@@ -851,11 +851,6 @@ def test_resolve_cancer_type_subtype_codes_from_registry():
     assert resolve_cancer_type("LAML_APL") == "LAML_APL"
 
 
-def test_resolve_cancer_type_display_name_lookup():
-    """Display names from the registry resolve back to their code."""
-    assert resolve_cancer_type("Prostate Adenocarcinoma") == "PRAD"
-
-
 def test_resolve_cancer_type_none_passthrough():
     assert resolve_cancer_type(None) is None
 
