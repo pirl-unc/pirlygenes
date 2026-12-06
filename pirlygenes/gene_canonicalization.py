@@ -888,7 +888,7 @@ def canonicalize_gene_table(
         if gene_id is None and hint is not None:
             gene_id = canonical_gene_id(hint)
         resolved.append(gene_id)
-    uniq = uniq.assign(_canon=resolved)
+    uniq = uniq.assign(_canon=pd.Series(resolved, index=uniq.index, dtype=object))
     work[id_col] = (
         pairs.merge(uniq, on=["_id", "_sym"], how="left")["_canon"].to_numpy()
     )

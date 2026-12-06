@@ -96,7 +96,7 @@ jobs:
           source .venv/bin/activate
           # Keep lint policy reproducible. Ruff enables and changes rules across
           # releases, so an unbounded install can fail unchanged code.
-          uv pip install coveralls pylint 'ruff==0.15.9'
+          uv pip install coveralls pylint 'ruff==0.15.9' 'ty>=1.1,<2' 'pandas-stubs>=3,<4'
           # Revalidate owner and cache dependencies after an upstream release; stale
           # index metadata can otherwise report a just-published version missing.
           uv pip install --refresh-package oncoref --refresh-package datacache '.[test]'

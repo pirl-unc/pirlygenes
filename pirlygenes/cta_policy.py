@@ -136,7 +136,7 @@ def _gene_identity_index() -> dict[str, tuple[str | None, tuple[str, ...]]]:
     catalog = gene_identity_catalog()
     index: dict[str, tuple[str | None, tuple[str, ...]]] = {}
     for row in catalog.itertuples(index=False):
-        gid = _clean_gene_id(row.canonical_gene_id)
+        gid = _clean_gene_id(str(row.canonical_gene_id))
         symbol = _clean_text(getattr(row, "canonical_symbol", None))
         synonyms = _parse_json_tuple(getattr(row, "gene_name_synonyms", None))
         index[gid] = (symbol, synonyms)
@@ -508,10 +508,10 @@ def _alias_index() -> dict[str, str]:
     sub = table.loc[table["is_current_cta"], ["Symbol", "selection_synonyms"]]
     direct: dict[str, str] = {}
     synonyms: dict[str, list[str]] = {}
-    for row in sub.itertuples(index=False):
-        sym = str(row.Symbol)
+    for sym_val, raw_syns in zip(sub["Symbol"], sub["selection_synonyms"]):
+        sym = str(sym_val)
         direct[sym.upper()] = sym
-        for syn in row.selection_synonyms or ():
+        for syn in raw_syns or ():
             key = str(syn).strip().upper()
             if key:
                 synonyms.setdefault(key, []).append(sym)

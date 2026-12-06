@@ -16,7 +16,7 @@ cross-source pooling, and owner delegation predicates."""
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Iterable, Mapping, Optional, Sequence
+from typing import Hashable, Iterable, Mapping, Optional, Sequence
 
 import numpy as np
 import pandas as pd
@@ -240,7 +240,7 @@ def _artifact_record_matches_source_filter(
     return True
 
 
-def _reference_record_is_microarray_proxy(record: Mapping[str, object]) -> bool:
+def _reference_record_is_microarray_proxy(record: Mapping[Hashable, object]) -> bool:
     """Classify proxy-scale references from structured owner provenance.
 
     oncoref 1.8.174 filters only the normalized pipeline label, which no longer

@@ -15,6 +15,7 @@ manifests, and matched-normal marker panels."""
 
 from __future__ import annotations
 
+from collections.abc import Set as AbstractSet
 from functools import lru_cache
 from typing import Callable, Iterable, Optional, Sequence, TypeVar, cast
 
@@ -380,7 +381,7 @@ def _reference_cohort_summaries(
     pan_codes: set[str],
 ) -> dict[str, dict[str, object]]:
     summaries: dict[str, dict[str, object]] = {}
-    for _, first in refs.drop_duplicates(subset=["cancer_code"]).iterrows():
+    for first in refs.drop_duplicates(subset=["cancer_code"]).to_dict("records"):
         code = str(first.get("cancer_code", ""))
         summaries[code] = {
             "source_project": first.get("source_project", ""),
@@ -402,8 +403,8 @@ def _resolve_expression_reference_code_from_lookups(
     code: str,
     *,
     registry: pd.DataFrame,
-    reference_codes: set[str],
-    pan_codes: set[str],
+    reference_codes: AbstractSet[str],
+    pan_codes: AbstractSet[str],
 ) -> str | None:
     """Return the packaged direct or parent expression reference for a code."""
 
@@ -450,9 +451,9 @@ def _reference_expr_value(
     q1 = pd.to_numeric(df[q1_col], errors="coerce")
     q3 = pd.to_numeric(df[q3_col], errors="coerce")
     if mode.endswith("_log1p"):
-        expr = np.log1p(expr)
-        q1 = np.log1p(q1)
-        q3 = np.log1p(q3)
+        expr = pd.Series(np.log1p(expr), index=expr.index, name=expr.name)
+        q1 = pd.Series(np.log1p(q1), index=q1.index, name=q1.name)
+        q3 = pd.Series(np.log1p(q3), index=q3.index, name=q3.name)
     return expr, q1, q3, label
 
 
@@ -676,7 +677,7 @@ def cancer_code_sources(cancer_code: Optional[str] = None) -> dict:
         code = resolve_cancer_type(cancer_code)
         spr = spr[spr["cancer_code"].astype(str) == str(code)]
     out: dict = {}
-    for _, r in spr.iterrows():
+    for r in spr.to_dict("records"):
         out.setdefault(str(r["cancer_code"]), {}).setdefault(
             str(r["kind"]), []
         ).append(str(r["source_cohort"]))
@@ -740,7 +741,7 @@ def cancer_expression_reference_status(
         return str(value)
 
     rows = []
-    for _, reg in registry.iterrows():
+    for reg in registry.to_dict("records"):
         code = str(reg["code"])
         reference_code = _resolve_expression_reference_code_from_lookups(
             code,

@@ -711,7 +711,7 @@ def zscore_normalize(values, *, log: bool = True):
     values = values if isinstance(values, pd.DataFrame) else pd.DataFrame(values)
     x = values.apply(pd.to_numeric, errors="coerce")
     if log:
-        x = np.log2(x + 1.0)
+        x = pd.DataFrame(np.log2(x + 1.0), index=x.index, columns=x.columns)
     mean = x.mean(axis=0)
     std = x.std(axis=0, ddof=0)
     z = x.sub(mean, axis=1)
@@ -1137,7 +1137,10 @@ def tpm_to_housekeeping_normalized(
         }
 
     record = dict(record)
-    record["columns"] = {**record.get("columns", {}), **skipped_columns}
+    existing_columns = record.get("columns")
+    merged_columns = dict(existing_columns) if isinstance(existing_columns, dict) else {}
+    merged_columns.update(skipped_columns)
+    record["columns"] = merged_columns
     record["value_cols"] = value_cols
     if skipped_columns and not delegate_cols:
         record["reason"] = "insufficient positive HK genes"

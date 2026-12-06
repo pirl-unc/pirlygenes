@@ -407,6 +407,8 @@ def _best_transcript_support(gene) -> int:
     levels = []
     for t in gene.transcripts:
         sl = getattr(t, "support_level", None)
+        if sl is None:
+            continue
         try:
             levels.append(int(sl))
         except (TypeError, ValueError):

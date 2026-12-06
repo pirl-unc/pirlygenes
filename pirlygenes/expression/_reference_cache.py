@@ -231,9 +231,12 @@ class DelegatedReferenceExpressionCache:
                     .map(lambda value: _ONCOREF_DELEGATED_MODE_LABELS.get(value, value))
                 )
             code_series = response["cancer_code"].astype(str)
-            for (norm_mode, code), idx in response.groupby(
+            for key, idx in response.groupby(
                 [norm_series, code_series], sort=False
             ).indices.items():
+                if not isinstance(key, tuple) or len(key) != 2:
+                    continue
+                norm_mode, code = key
                 frames_by_key[(str(norm_mode), str(code))] = (
                     response.iloc[idx].reset_index(drop=True)
                 )
