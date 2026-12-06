@@ -184,7 +184,7 @@ def _coverage_source_metadata(available):
 
     registry = source_matrices.registry()
     registry_rows = {
-        str(row["cancer_code"]): row for _, row in registry.iterrows()
+        str(row["cancer_code"]): row for row in registry.to_dict("records")
     }
     known_codes = [code for code in available if code in registry_rows]
     owner = pd.DataFrame()

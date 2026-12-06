@@ -15,6 +15,7 @@
 # to gene level expression regardless of which exact transcript
 # reference was used.
 
+from collections.abc import Sequence
 import csv
 from functools import lru_cache
 from pathlib import Path
@@ -32,7 +33,7 @@ from pirlygenes.gene_ids import (
 _DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 
-def find_column(df: pd.DataFrame, candidates: list[str], column_name: str) -> str:
+def find_column(df: pd.DataFrame, candidates: Sequence[str], column_name: str) -> str:
     """Pick the first column in ``df`` whose lowercase name is in ``candidates``.
 
     Raises ``ValueError`` listing the available columns if nothing matches.
@@ -83,10 +84,16 @@ def _expanded_tx_map(tx_to_gene_name: dict[str, str]) -> dict[str, str]:
 def aggregate_gene_expression(
     df: pd.DataFrame,
     tx_to_gene_name: dict[str, str] = extra_tx_mappings,
-    transcript_id_column_candidates: list[str] = (
-        "transcript transcript_id transcriptid target target_id targetid name".split()
+    transcript_id_column_candidates: Sequence[str] = (
+        "transcript",
+        "transcript_id",
+        "transcriptid",
+        "target",
+        "target_id",
+        "targetid",
+        "name",
     ),
-    tpm_column_candidates: list[str] = ("tpm",),
+    tpm_column_candidates: Sequence[str] = ("tpm",),
     verbose: bool = False,
     progress: bool = False,
 ) -> pd.DataFrame:
@@ -171,26 +178,27 @@ def aggregate_gene_expression(
     if verbose and unknown_mask.any():
         high_tpm_unknown = (
             pd.DataFrame({"tx": tx0[unknown_mask], "TPM": tpm[unknown_mask]})
-            .groupby("tx", as_index=False)["TPM"]
+            .groupby("tx", as_index=False)[["TPM"]]
             .sum()
             .sort_values("TPM", ascending=False)
         )
         high_tpm_unknown = high_tpm_unknown[high_tpm_unknown["TPM"] > 1]
         unresolved_high_tpm = [
-            {"tx": str(row.tx), "TPM": float(row.TPM)}
-            for _, row in high_tpm_unknown.iterrows()
+            {"tx": str(tx_id), "TPM": float(tx_tpm)}
+            for tx_id, tx_tpm in zip(high_tpm_unknown["tx"], high_tpm_unknown["TPM"])
         ]
         if len(high_tpm_unknown):
             print(
                 f"[aggregate] {len(high_tpm_unknown)} unresolved transcript IDs with TPM>1 (showing up to 20):"
             )
-            for _, row in high_tpm_unknown.head(20).iterrows():
-                print(f"[aggregate] unresolved tx={row.tx} TPM={row.TPM:.4f}")
+            top_unknown = high_tpm_unknown.head(20)
+            for tx_id, tx_tpm in zip(top_unknown["tx"], top_unknown["TPM"]):
+                print(f"[aggregate] unresolved tx={tx_id} TPM={float(tx_tpm):.4f}")
 
     known = pd.DataFrame(
         {"gene": gene_series[~unknown_mask], "TPM": tpm[~unknown_mask]}
     )
-    df_gene_expr = known.groupby("gene", as_index=False, sort=False)["TPM"].sum()
+    df_gene_expr = known.groupby("gene", as_index=False, sort=False)[["TPM"]].sum()
     df_gene_expr = df_gene_expr.sort_values("TPM")
 
     known_genes_tpm = float(df_gene_expr["TPM"].sum())
@@ -208,7 +216,7 @@ def aggregate_gene_expression(
         if pair is None:
             return (None, -1)
         ensembl_genome, gene = pair
-        return (gene.id, ensembl_genome.release)
+        return (gene.id, getattr(ensembl_genome, "release", -1))
 
     genes = list(df_gene_expr["gene"])
     metas = []

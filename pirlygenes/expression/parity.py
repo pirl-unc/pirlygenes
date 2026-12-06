@@ -292,7 +292,7 @@ def format_markdown(df: pd.DataFrame, min_expr: float = DEFAULT_MIN_EXPR) -> str
             "| cancer_code | qc | n_samp pg/on | genes shared (pg-only/on-only) | rel median | rel p95 | divergent |",
             "| --- | --- | --- | --- | --- | --- | --- |",
         ]
-        for _, r in ok.sort_values("rel_p95", ascending=False).iterrows():
+        for r in ok.sort_values("rel_p95", ascending=False).to_dict("records"):
             lines.append(
                 f"| {r['cancer_code']} | {r['qc_used']} | "
                 f"{r['n_samples_pg']}/{r['n_samples_on']}"
@@ -302,7 +302,7 @@ def format_markdown(df: pd.DataFrame, min_expr: float = DEFAULT_MIN_EXPR) -> str
             )
     if len(not_ok):
         lines += ["", "## Not comparable", ""]
-        for _, r in not_ok.iterrows():
+        for r in not_ok.to_dict("records"):
             detail = r.get("detail", "")
             suffix = "" if pd.isna(detail) or not str(detail) else f": {detail}"
             lines.append(f"- `{r['cancer_code']}` — {r['status']}{suffix}")

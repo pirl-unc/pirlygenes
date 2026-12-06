@@ -95,15 +95,12 @@ _CACHE_ROOT_HELP = (
 def _add_cache_root_arg(
     parser: argparse.ArgumentParser, *, is_subcommand: bool = False
 ) -> None:
-    kwargs: dict[str, object] = {
-        "metavar": "DIR",
-        "help": _CACHE_ROOT_HELP,
-    }
-    if is_subcommand:
-        kwargs["default"] = argparse.SUPPRESS
-    else:
-        kwargs["default"] = None
-    parser.add_argument("--cache-root", **kwargs)
+    parser.add_argument(
+        "--cache-root",
+        metavar="DIR",
+        default=argparse.SUPPRESS if is_subcommand else None,
+        help=_CACHE_ROOT_HELP,
+    )
 
 
 def _build_parser() -> HelpArgumentParser:
@@ -686,12 +683,13 @@ def cmd_data_sources(args: argparse.Namespace) -> int:
         shown += 1
         tag = "  (multi-source — kept separate, not merged)" if len(sub) > 1 else ""
         sys.stdout.write(f"\n{code}{tag}\n")
-        for _, r in sub.iterrows():
-            unit = native_unit.get(r["source_cohort"]) or (
+        for r in sub.to_dict("records"):
+            source_cohort = str(r["source_cohort"])
+            unit = native_unit.get(source_cohort) or (
                 data_inventory.native_unit_from_pipeline(str(r["pipeline"]))
             )
             sys.stdout.write(
-                f"    {r['source_cohort']:34} n={int(r['n_samples']):<4} "
+                f"    {source_cohort:34} n={int(r['n_samples']):<4} "
                 f"genes={int(r['n_genes']):<6} {unit}\n"
             )
     if shown == 0:
@@ -723,10 +721,12 @@ def cmd_data_dirs(args: argparse.Namespace) -> int:
     bundle_env = "PIRLYGENES_BUNDLED_DATA" if os.environ.get("PIRLYGENES_BUNDLED_DATA") else None
 
     oncoref_info: dict[str, object] | None = None
+    oncoref_size_bytes = 0
     try:
         from oncoref import source_matrices
 
         mat_path = _oncoref_source_matrices_dir(source_matrices)
+        oncoref_size_bytes = _dir_size_bytes(mat_path)
         oncoref_info = {
             "path": str(mat_path),
             "env_var": (
@@ -735,7 +735,7 @@ def cmd_data_dirs(args: argparse.Namespace) -> int:
                 else None
             ),
             "exists": mat_path.exists(),
-            "size_bytes": _dir_size_bytes(mat_path),
+            "size_bytes": oncoref_size_bytes,
         }
     except Exception:  # noqa: BLE001 — optional/unavailable oncoref inspection
         oncoref_info = None
@@ -784,7 +784,7 @@ def cmd_data_dirs(args: argparse.Namespace) -> int:
     )
     if oncoref_info is not None:
         mat_state = (
-            datacache.format_bytes(int(oncoref_info["size_bytes"]))
+            datacache.format_bytes(oncoref_size_bytes)
             if oncoref_info["exists"]
             else "not created"
         )
@@ -1089,7 +1089,7 @@ _PLOT_DISPATCH = {
 }
 
 
-def cmd_analysis_moved(_args: argparse.Namespace) -> int:
+def cmd_analysis_moved(_args: argparse.Namespace | None = None) -> int:
     sys.stderr.write(_ANALYSIS_MOVED_MESSAGE)
     return 2
 

@@ -328,7 +328,7 @@ def _select_cohort_matrix_rows(
         from ..gene_canonicalization import canonical_gene_biotype
 
         mask &= wide["Ensembl_Gene_ID"].map(
-            lambda e: canonical_gene_biotype(e) == "protein_coding"
+            lambda e: (not pd.isna(e)) and canonical_gene_biotype(str(e)) == "protein_coding"
         )
     if min_cohort_coverage is not None:
         cohort_cols = _cohort_value_cols(wide)

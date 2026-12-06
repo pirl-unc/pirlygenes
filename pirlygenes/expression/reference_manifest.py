@@ -168,7 +168,7 @@ def _records_by_key(df: pd.DataFrame, columns: tuple[str, ...]) -> dict:
     if df.empty or not set(columns) <= set(df.columns):
         return {}
     records = {}
-    for _, row in df.drop_duplicates(list(columns)).iterrows():
+    for row in df.drop_duplicates(list(columns)).to_dict("records"):
         records[tuple(str(row[column]) for column in columns)] = row
     return records
 
@@ -197,7 +197,7 @@ def build_reference_manifest(
     registry_by_cohort = _records_by_key(registry, ("cohort_id",))
 
     rows = []
-    for _, source in provenance.iterrows():
+    for source in provenance.to_dict("records"):
         code = str(source["cancer_code"])
         cohort = str(source["source_cohort"])
         key = (code, cohort)

@@ -299,7 +299,7 @@ def cohorts_for_source(
 
     registry_by_code = {
         str(row["cancer_code"]): row
-        for _, row in _owner_registry().iterrows()
+        for row in _owner_registry().to_dict("records")
     }
     if include_related:
         selected_rows = [
@@ -354,7 +354,7 @@ def all_available_cohorts() -> dict[str, Cohort]:
 
     return {
         str(row["cancer_code"]): _cohort_from_row(row)
-        for _, row in _owner_registry().iterrows()
+        for row in _owner_registry().to_dict("records")
         if source_matrices.is_cached(str(row["cancer_code"]))
     }
 
@@ -412,7 +412,7 @@ def registered_cohorts() -> dict[str, Cohort]:
     """
     return {
         str(row["cancer_code"]): _cohort_from_row(row)
-        for _, row in _owner_registry().iterrows()
+        for row in _owner_registry().to_dict("records")
     }
 
 
