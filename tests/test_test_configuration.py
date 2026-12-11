@@ -20,6 +20,14 @@ _PARALLEL_OPT_IN = "PIRLYGENES_ALLOW_PARALLEL_TESTS"
 def _nested_pytest(*args, allow_parallel=False):
     env = os.environ.copy()
     env["PIRLYGENES_NO_ENSEMBL_INSTALL"] = "1"
+    # Strip outer xdist worker metadata so a nested serial pytest invocation
+    # launched from inside an opted-in CI worker does not inherit it.
+    for key in (
+        "PYTEST_XDIST_WORKER",
+        "PYTEST_XDIST_WORKER_COUNT",
+        "PYTEST_XDIST_TESTRUNUID",
+    ):
+        env.pop(key, None)
     if allow_parallel:
         env[_PARALLEL_OPT_IN] = "1"
     else:
