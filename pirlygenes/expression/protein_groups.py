@@ -395,11 +395,11 @@ def collapse_protein_identical_loci_long(
     out = rep
     if present_sum:
         out = out.merge(
-            work.groupby(full_keys, as_index=False)[present_sum].sum(min_count=1),
+            work.groupby(full_keys, as_index=False, dropna=False)[present_sum].sum(min_count=1),
             on=full_keys, how="left")
     if present_max:
         out = out.merge(
-            work.groupby(full_keys, as_index=False)[present_max].max(),
+            work.groupby(full_keys, as_index=False, dropna=False)[present_max].max(),
             on=full_keys, how="left")
     # Every member of a fold group leaves the ENSG key space and is keyed by the
     # group's proteoform ID (``csym[canon]`` — e.g. ``CTAG1A/B``) in both the id

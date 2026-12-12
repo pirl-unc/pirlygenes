@@ -1728,6 +1728,45 @@ def test_matched_normal_marker_tables_are_packaged_and_filterable(
 # ---------- rescaling primitives ----------
 
 
+@pytest.mark.parametrize("index", [[0, 1, 0, 1], [0, 1, 1, 0]])
+def test_repeated_indices_keep_cohort_measurements_separate(index):
+    df = pd.DataFrame({
+        "Symbol": ["MT-CO1", "TP53"] * 2,
+        "cohort": ["A", "A", "B", "B"],
+        "TPM": [10., 10., 20., 80.],
+    }, index=pd.Index(index, name="sample"))
+    out, _ = normalize_expression(df, group_cols=["cohort"], value_cols=["TPM"])
+    assert out["TPM"].tolist() == [0., 20., 0., 100.]
+    pd.testing.assert_index_equal(out.index, df.index)
+    assert df["TPM"].tolist() == [10., 10., 20., 80.]
+
+
+@pytest.mark.parametrize("fn", [renormalize_to_million, fpkm_to_tpm])
+def test_rescaling_rejects_infinity_and_reports_measured_total(fn):
+    for bad in [np.inf, -np.inf]:
+        with pytest.raises(ValueError, match="TPM"):
+            fn(pd.DataFrame({"TPM": [1., 2., bad]}), value_cols=["TPM"])
+    out, stats = fn(pd.DataFrame({"TPM": [1., 2., None]}), value_cols=["TPM"])
+    assert pd.isna(out["TPM"].iloc[2])
+    assert stats["columns"]["TPM"]["output_sum"] == out["TPM"].sum()
+    assert out["TPM"].sum() == pytest.approx(1e6)
+
+
+def test_aggregate_missing_tpm_preserves_unmeasured_genes_and_zero(monkeypatch):
+    monkeypatch.setattr(
+        "pirlygenes.expression.aggregate.find_gene_and_ensembl_release_by_name", lambda name: None
+    )
+    df = pd.DataFrame({"transcript_id": ["T1", "T2", "T3", "T4"], "TPM": [None, 0., "", 3.]})
+    mapping = {"T1": "A", "T2": "B", "T3": "C", "T4": "C"}
+    tpm = aggregate_gene_expression(df, tx_to_gene_name=mapping).set_index("gene")["TPM"]
+    assert pd.isna(tpm["A"])
+    assert tpm["B"] == 0.
+    assert tpm["C"] == 3.
+    df.loc[0, "TPM"] = "bad"
+    with pytest.raises(ValueError, match="TPM"):
+        aggregate_gene_expression(df, tx_to_gene_name=mapping)
+
+
 def test_renormalize_to_million_rescales_columns_to_sum_1e6():
     df = pd.DataFrame({
         "Symbol": ["A", "B", "C"],

@@ -87,7 +87,8 @@ def aggregate_gene_expression(
     """
     Aggregate transcript-level TPM values to gene-level TPM values.
 
-    Exact transcript IDs take precedence. An unmatched ID can use a
+    Genes with no measured TPM retain a missing value. Invalid nonblank
+    measurements raise ValueError. Exact transcript IDs take precedence. An unmatched ID can use a
     versionless mapping only when all supplied versions agree on the gene.
     Otherwise a ValueError identifies the transcript requiring an exact mapping.
 
@@ -110,7 +111,11 @@ def aggregate_gene_expression(
         )
 
     tx_raw = df[transcript_id_column].astype(str)
-    tpm = pd.to_numeric(df[tpm_column], errors="coerce").fillna(0.0)
+    raw_tpm = df[tpm_column].replace(r"^\s*$", None, regex=True)
+    tpm = pd.to_numeric(raw_tpm, errors="coerce")
+    invalid = (raw_tpm.notna() & tpm.isna()) | tpm.isin([float("inf"), float("-inf")])
+    if invalid.any():
+        raise ValueError(f"Invalid TPM for transcript {tx_raw[invalid].iloc[0]!r}")
     tx0 = tx_raw.map(strip_version)
     mapping = tx_to_gene_name or {}
     gene_series = tx_raw.map(mapping)
@@ -203,7 +208,7 @@ def aggregate_gene_expression(
     known = pd.DataFrame(
         {"gene": gene_series[~unknown_mask], "TPM": tpm[~unknown_mask]}
     )
-    df_gene_expr = known.groupby("gene", as_index=False, sort=False)[["TPM"]].sum()
+    df_gene_expr = known.groupby("gene", as_index=False, sort=False)[["TPM"]].sum(min_count=1)
     df_gene_expr = df_gene_expr.sort_values("TPM")
 
     known_genes_tpm = float(df_gene_expr["TPM"].sum())
