@@ -29,6 +29,7 @@ from there; this module never reclassifies genes.
 from __future__ import annotations
 
 import functools
+import math
 from typing import Iterable
 
 from oncoref.gene_families import (
@@ -205,7 +206,7 @@ def _clean_tpm_normalize(
                 "columns": {},
                 "groups": {},
             }
-        for _key, idx in out.groupby(resolved_group_cols, dropna=False).groups.items():
+        for _key, idx in out.groupby(resolved_group_cols, dropna=False).indices.items():
             _apply(idx)
 
     return out, {
@@ -310,8 +311,11 @@ def normalize_expression(
             "groups": {},
         }
 
+    # Group labels can repeat across concatenated cohorts. Use row positions
+    # throughout both transforms and restore the caller's index on return.
+    out.index = pd.RangeIndex(len(out))
     if censored_fill == "fixed_fraction":
-        return _clean_tpm_normalize(
+        out, stats = _clean_tpm_normalize(
             out,
             label_col=label_col,
             id_col=id_col,
@@ -321,6 +325,8 @@ def normalize_expression(
             technical_fraction=technical_fraction,
             protect=protect,
         )
+        out.index = df.index
+        return out, stats
     if censored_fill != "zero":
         raise ValueError(
             "normalize_expression supports censored_fill='fixed_fraction' (the "
@@ -400,19 +406,21 @@ def normalize_expression(
     else:
         group_cols = [str(c) for c in group_cols if str(c) in out.columns]
         if not group_cols:
+            out.index = df.index
             return out, {
                 "applied": False,
                 "reason": "missing grouping columns",
                 "columns": {},
                 "groups": {},
             }
-        grouped = out.groupby(group_cols, dropna=False).groups
+        grouped = out.groupby(group_cols, dropna=False).indices
         for key, idx in grouped.items():
             key_tuple = key if isinstance(key, tuple) else (key,)
             key_label = "|".join(str(part) for part in key_tuple)
             group_records[key_label] = {}
             any_applied = _normalize_indices(idx, group_records[key_label]) or any_applied
 
+    out.index = df.index
     reason = (
         "technical/noncoding expression rows zeroed and remaining expression renormalized"
         if any_applied and remove_noncoding
@@ -731,7 +739,7 @@ def renormalize_to_million(
 ):
     """Rescale each expression column so its non-NaN sum equals 10⁶.
 
-    Bare utility — drops nothing. Use this after
+    Missing measurements stay missing. Infinite totals raise ValueError. Use this after
     :func:`normalize_expression` if you also want the post-filter total
     pinned at exactly 10⁶ (the standard TPM convention). The default
     technical-RNA normalization preserves the *input* total, which may
@@ -758,6 +766,8 @@ def renormalize_to_million(
     for col in value_cols:
         vals = pd.to_numeric(out[col], errors="coerce")
         col_sum = float(vals.sum())
+        if not math.isfinite(col_sum):
+            raise ValueError(f"Non-finite expression total in column {col!r}")
         columns[col] = {"input_sum": col_sum}
         if col_sum <= 0:
             columns[col]["scale"] = 1.0
@@ -765,7 +775,10 @@ def renormalize_to_million(
         scale = 1e6 / col_sum
         out[col] = vals * scale
         columns[col]["scale"] = scale
-        columns[col]["output_sum"] = 1e6
+        output_sum = float(out[col].sum())
+        if not math.isfinite(scale) or not math.isfinite(output_sum):
+            raise ValueError(f"Non-finite rescaling result in column {col!r}")
+        columns[col]["output_sum"] = output_sum
         any_applied = True
     return out, {
         "applied": any_applied,

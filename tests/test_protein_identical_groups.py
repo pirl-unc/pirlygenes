@@ -443,3 +443,24 @@ def test_no_curated_panel_uses_a_nameless_proteoform_member():
                         bad.append(f"{name}::{c} = {e}")
     assert not bad, ("curated panels reference nameless proteoform-group members "
                      "(use the gene's named ENSG):\n  " + "\n  ".join(bad))
+
+
+def test_locus_collapse_keeps_missing_subtype_measurements():
+    df = pd.DataFrame({
+        "Ensembl_Gene_ID": ["A", "B", "C", "A"],
+        "Symbol": ["A", "B", "C", "A"],
+        "subtype": [None, None, None, "known"],
+        "p50": [2., 5., 7., 11.],
+        "unmeasured": [np.nan] * 4,
+        "n_detected": [3, 4, 8, 9],
+    })
+    out = collapse_protein_identical_loci_long(
+        df, group_keys=["subtype"], sum_cols=["p50", "unmeasured"],
+        max_cols=["n_detected"], member_to_canonical={"B": "A"},
+        canonical_to_symbol={"A": "A/B"},
+    )
+    missing = out[out["subtype"].isna()].set_index("Symbol")
+    assert missing["p50"].to_dict() == {"A/B": 7., "C": 7.}
+    assert missing["n_detected"].to_dict() == {"A/B": 4, "C": 8}
+    assert out["unmeasured"].isna().all()
+    assert out.loc[out["subtype"] == "known", "p50"].tolist() == [11.]

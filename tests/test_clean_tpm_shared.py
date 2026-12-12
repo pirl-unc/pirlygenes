@@ -546,3 +546,16 @@ def test_normalize_defaults_track_public_fraction():
     from pirlygenes.expression.qc import TECHNICAL_FRACTION
     sig = inspect.signature(normalize.normalize_expression)
     assert sig.parameters["technical_fraction"].default == TECHNICAL_FRACTION
+
+
+def test_fixed_fraction_repeated_indices_preserve_separate_cohorts():
+    from pirlygenes.expression.normalize import normalize_expression
+
+    a = _wide_df().assign(cohort="A")
+    b = _wide_df().assign(cohort="B", TPM_S1=lambda x: x["TPM_S2"])
+    df = pd.concat([a, b])
+    out, _ = normalize_expression(df, value_cols=["TPM_S1"], group_cols=["cohort"],
+                                  censored_fill="fixed_fraction")
+    expected = pd.concat([normalize_technical_rna_columns(
+        frame, censored_fill="fixed_fraction")[0] for frame in (a, b)])
+    pd.testing.assert_series_equal(out["TPM_S1"], expected["TPM_S1"])
