@@ -27,6 +27,7 @@ from pirlygenes.gene_ids import (
     _build_indexes,
     find_gene_and_ensembl_release_by_name,
     find_gene_name_from_ensembl_transcript_id,
+    strip_version,
 )
 
 
@@ -67,20 +68,6 @@ def _load_extra_tx_mappings() -> dict[str, str]:
 extra_tx_mappings = _load_extra_tx_mappings()
 
 
-def _expanded_tx_map(tx_to_gene_name: dict[str, str]) -> dict[str, str]:
-    """
-    Expand a transcript->gene dict to include versionless keys.
-    If both versioned and versionless exist, keep the first-seen value.
-    """
-    out = {}
-    for k, v in tx_to_gene_name.items():
-        if k not in out:
-            out[k] = v
-        k0 = k.split(".", 1)[0]
-        out.setdefault(k0, v)
-    return out
-
-
 def aggregate_gene_expression(
     df: pd.DataFrame,
     tx_to_gene_name: dict[str, str] = extra_tx_mappings,
@@ -99,6 +86,10 @@ def aggregate_gene_expression(
 ) -> pd.DataFrame:
     """
     Aggregate transcript-level TPM values to gene-level TPM values.
+
+    Exact transcript IDs take precedence. An unmatched ID can use a
+    versionless mapping only when all supplied versions agree on the gene.
+    Otherwise a ValueError identifies the transcript requiring an exact mapping.
 
     Returns a DataFrame with:
       - gene
@@ -120,10 +111,24 @@ def aggregate_gene_expression(
 
     tx_raw = df[transcript_id_column].astype(str)
     tpm = pd.to_numeric(df[tpm_column], errors="coerce").fillna(0.0)
-    tx0 = tx_raw.str.split(".", n=1).str[0]
+    tx0 = tx_raw.map(strip_version)
+    mapping = tx_to_gene_name or {}
+    gene_series = tx_raw.map(mapping)
 
-    tx_map = _expanded_tx_map(tx_to_gene_name or {})
-    gene_series = tx0.map(tx_map)
+    if gene_series.isna().any():
+        fallback = {}
+        ambiguous = set()
+        for transcript, gene in mapping.items():
+            base = strip_version(transcript)
+            if fallback.setdefault(base, gene) != gene:
+                ambiguous.add(base)
+        conflicts = gene_series.isna() & tx0.isin(ambiguous)
+        if conflicts.any():
+            raise ValueError(
+                f"Ambiguous gene mapping for transcript {tx_raw[conflicts].iloc[0]!r}. "
+                "Supply an exact transcript ID mapping."
+            )
+        gene_series = gene_series.fillna(tx0.map(fallback))
 
     unknown_mask = gene_series.isna()
     if unknown_mask.any():

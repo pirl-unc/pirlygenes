@@ -1971,6 +1971,33 @@ def test_log2_transform_idempotent_on_zero_pseudocount_input():
 # ---------- aggregate (transcript → gene) ----------
 
 
+@pytest.mark.parametrize("reverse", [False, True])
+def test_aggregate_gene_expression_prefers_exact_transcript_ids(monkeypatch, reverse):
+    monkeypatch.setattr(
+        "pirlygenes.expression.aggregate.find_gene_and_ensembl_release_by_name",
+        lambda name: None,
+    )
+    pairs = [("TX.1", "G1"), ("TX.2", "G2"), ("TX", "G0"),
+             ("TY.1", "G3"), ("TY.2", "G3"), ("TZ", "G4")]
+    if reverse:
+        pairs.reverse()
+    df = pd.DataFrame({
+        "transcript_id": ["TX.1", "TX.2", "TX", "TY", "TY.3", "TZ.1"],
+        "TPM": [5.0, 16.0, 2.0, 1.0, 3.0, 0.0],
+    })
+    out = aggregate_gene_expression(df, tx_to_gene_name=dict(pairs))
+    assert out.set_index("gene")["TPM"].to_dict() == {
+        "G1": 5.0, "G2": 16.0, "G0": 2.0, "G3": 4.0, "G4": 0.0,
+    }
+
+
+@pytest.mark.parametrize("transcript_id", ["TX", "TX.3"])
+def test_aggregate_gene_expression_rejects_ambiguous_fallback(transcript_id):
+    df = pd.DataFrame({"transcript_id": [transcript_id], "TPM": [7.0]})
+    with pytest.raises(ValueError, match="Ambiguous.*TX"):
+        aggregate_gene_expression(df, tx_to_gene_name={"TX.1": "G1", "TX.2": "G2"})
+
+
 def test_aggregate_gene_expression_sums_transcripts_to_genes():
     df = pd.DataFrame({
         "transcript_id": ["ENST1.1", "ENST1.2", "ENST2.1"],
