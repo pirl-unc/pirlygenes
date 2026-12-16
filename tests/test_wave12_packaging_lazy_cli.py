@@ -180,7 +180,7 @@ def test_pyproject_packaging_and_oncoref_compatibility():
     assert not any("License ::" in c for c in project["classifiers"])
 
     deps = project["dependencies"]
-    assert "datacache>=1.38.0,<2.0.0" in deps
+    assert "datacache>=1.38.0,<3.0.0" in deps
     assert "oncoref>=1.52.0,<2.0.0" in deps
 
     ruff_lint = data["tool"]["ruff"]["lint"]
