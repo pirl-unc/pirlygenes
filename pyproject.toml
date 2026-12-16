@@ -29,7 +29,7 @@ classifiers = [
 readme = "README.md"
 dynamic = ["version"]
 dependencies = [
-    "datacache>=1.38.0,<2.0.0",
+    "datacache>=1.38.0,<3.0.0",
     "matplotlib>=3.7.0",
     "numpy>=2.0.0",
     # oncoref owns the active target_selection / antigen_sets CTA policy
