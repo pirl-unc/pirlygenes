@@ -4,6 +4,7 @@ gene-sets,internal_rule,,category definitions,Small pathway/category lists curat
 narrative-gene-sets,internal_rule,,narrative rule definitions,Named narrative panels curated for disease-state reporting; row-level source anchors pending.
 stem-cell-marker-panels,literature_curated,,row-level sources pending,Stem/cell-state marker panels curated from literature; marker-level source anchors pending.
 tme-markers,literature_curated,,row-level sources pending,TME cell-type marker table; marker-level source anchors pending.
+normal-parenchyma-markers,literature_curated,,row-level sources pending,Adult host-organ parenchymal background marker panels for metastasis RNA contamination sleuthing (excluding oncofetal markers such as AFP).
 ADC-approved,label_or_regulatory_curated,,drug approvals,Approved ADC target table curated from labels/regulatory approvals; label tokens pending.
 CAR-T-approved,label_or_regulatory_curated,,drug approvals,Approved CAR-T target table curated from labels/regulatory approvals; label tokens pending.
 bispecific-antibodies-approved,label_or_regulatory_curated,,drug approvals,Approved bispecific target table curated from labels/regulatory approvals; label tokens pending.
