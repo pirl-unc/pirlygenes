@@ -27,24 +27,57 @@ from .load_dataset import get_data
 # display names — see :data:`CANCER_TYPE_NAMES` below.
 CANCER_TYPE_ALIASES = {
     "acicc": "ACINIC",
-    "prostate": "PRAD", "breast": "BRCA", "lung_adeno": "LUAD",
-    "lung_squamous": "LUSC", "melanoma": "SKCM", "skin": "SKCM",
-    "colon": "COAD", "colorectal": "COAD", "rectal": "READ",
-    "pancreatic": "PAAD", "pancreas": "PAAD", "liver": "LIHC",
-    "kidney_clear": "KIRC", "kidney_papillary": "KIRP",
-    "kidney_chromophobe": "KICH", "kidney": "KIRC", "ovarian": "OV",
-    "ovary": "OV", "cervical": "CESC", "cervix": "CESC",
-    "bladder": "BLCA", "stomach": "STAD", "gastric": "STAD",
-    "glioblastoma": "GBM", "gbm": "GBM", "head_neck": "HNSC",
-    "hnscc": "HNSC", "thyroid": "THCA", "endometrial": "UCEC",
-    "uterine": "UCEC", "testicular": "TGCT", "testis": "TGCT",
-    "sarcoma": "SARC", "adrenocortical": "ACC", "adrenal": "ACC",
-    "cholangiocarcinoma": "CHOL", "bile_duct": "CHOL", "dlbcl": "DLBC",
-    "lymphoma": "DLBC", "esophageal": "ESCA", "esophagus": "ESCA",
-    "aml": "LAML", "leukemia": "LAML", "low_grade_glioma": "LGG",
-    "lgg": "LGG", "glioma": "LGG", "mesothelioma": "MESO",
-    "pheochromocytoma": "PCPG", "paraganglioma": "PCPG",
-    "thymoma": "THYM", "uterine_carcinosarcoma": "UCS",
+    "prostate": "PRAD",
+    "breast": "BRCA",
+    "lung_adeno": "LUAD",
+    "lung_squamous": "LUSC",
+    "melanoma": "SKCM",
+    "skin": "SKCM",
+    "colon": "COAD",
+    "colorectal": "COAD",
+    "rectal": "READ",
+    "pancreatic": "PAAD",
+    "pancreas": "PAAD",
+    "liver": "LIHC",
+    "kidney_clear": "KIRC",
+    "kidney_papillary": "KIRP",
+    "kidney_chromophobe": "KICH",
+    "kidney": "KIRC",
+    "ovarian": "OV",
+    "ovary": "OV",
+    "cervical": "CESC",
+    "cervix": "CESC",
+    "bladder": "BLCA",
+    "stomach": "STAD",
+    "gastric": "STAD",
+    "glioblastoma": "GBM",
+    "gbm": "GBM",
+    "head_neck": "HNSC",
+    "hnscc": "HNSC",
+    "thyroid": "THCA",
+    "endometrial": "UCEC",
+    "uterine": "UCEC",
+    "testicular": "TGCT",
+    "testis": "TGCT",
+    "sarcoma": "SARC",
+    "adrenocortical": "ACC",
+    "adrenal": "ACC",
+    "cholangiocarcinoma": "CHOL",
+    "bile_duct": "CHOL",
+    "dlbcl": "DLBC",
+    "lymphoma": "DLBC",
+    "esophageal": "ESCA",
+    "esophagus": "ESCA",
+    "aml": "LAML",
+    "leukemia": "LAML",
+    "low_grade_glioma": "LGG",
+    "lgg": "LGG",
+    "glioma": "LGG",
+    "mesothelioma": "MESO",
+    "pheochromocytoma": "PCPG",
+    "paraganglioma": "PCPG",
+    "thymoma": "THYM",
+    "uterine_carcinosarcoma": "UCS",
     "uveal_melanoma": "UVM",
 }
 
@@ -53,21 +86,34 @@ CANCER_TYPE_ALIASES = {
 # working without a literal migration. Keep entries here permanently for every
 # rename wave (the audit doc promises old codes never hard-break).
 _RENAMED_CODE_ALIASES = {
-    "OS": "SARC_OS", "EWS": "SARC_EWS", "CHON": "SARC_CHON", "CHOR": "SARC_CHOR",
-    "GCTB": "SARC_GCTB", "ESS_LG": "SARC_ESS_LG", "ESS_HG": "SARC_ESS_HG",
-    "RMS_ERMS": "SARC_RMS_ERMS", "RMS_ARMS": "SARC_RMS_ARMS",
-    "RMS_PRMS": "SARC_RMS_PRMS", "RMS_SSRMS": "SARC_RMS_SSRMS",
-    "HNSC_HPV_pos": "HNSC_HPVpos", "HNSC_HPV_neg": "HNSC_HPVneg",
+    "OS": "SARC_OS",
+    "EWS": "SARC_EWS",
+    "CHON": "SARC_CHON",
+    "CHOR": "SARC_CHOR",
+    "GCTB": "SARC_GCTB",
+    "ESS_LG": "SARC_ESS_LG",
+    "ESS_HG": "SARC_ESS_HG",
+    "RMS_ERMS": "SARC_RMS_ERMS",
+    "RMS_ARMS": "SARC_RMS_ARMS",
+    "RMS_PRMS": "SARC_RMS_PRMS",
+    "RMS_SSRMS": "SARC_RMS_SSRMS",
+    "HNSC_HPV_pos": "HNSC_HPVpos",
+    "HNSC_HPV_neg": "HNSC_HPVneg",
     # #288 neuroendocrine wave: NET_ (well-diff) / NEC_ (poorly-diff) scheme.
-    "MID_NET": "NET_MIDGUT", "REC_NET": "NET_RECTAL", "LUNG_NET_LC": "NET_LUNG",
+    "MID_NET": "NET_MIDGUT",
+    "REC_NET": "NET_RECTAL",
+    "LUNG_NET_LC": "NET_LUNG",
     "MEC": "NEC_MERKEL",
     # #288 follow-up: full NET_<site> consistency + spell out the ambiguous "LC"
     # (lung-carcinoid vs large-cell). Chain the pre-5.16 codes to the final name.
     "PANNET": "NET_PANCREAS",
-    "LUNG_NET_LCNEC": "NEC_LUNG_LARGECELL", "NEC_LUNG_LC": "NEC_LUNG_LARGECELL",
+    "LUNG_NET_LCNEC": "NEC_LUNG_LARGECELL",
+    "NEC_LUNG_LC": "NEC_LUNG_LARGECELL",
     # #288 one-separator normalization (subtype token has no internal underscore)
-    "NBL_MYCN_amp": "NBL_MYCNamp", "NBL_MYCN_nonamp": "NBL_MYCNnonamp",
-    "LAML_ELN_Fav": "LAML_ELNfav", "LAML_ELN_Int": "LAML_ELNint",
+    "NBL_MYCN_amp": "NBL_MYCNamp",
+    "NBL_MYCN_nonamp": "NBL_MYCNnonamp",
+    "LAML_ELN_Fav": "LAML_ELNfav",
+    "LAML_ELN_Int": "LAML_ELNint",
     "LAML_ELN_Adv": "LAML_ELNadv",
 }
 _RENAMED_CODE_ALIASES_UPPER = {k.upper(): v for k, v in _RENAMED_CODE_ALIASES.items()}
@@ -300,11 +346,23 @@ def cancer_type_info(cancer_type):
     reg = cancer_type_registry().set_index("code")
     row = reg.loc[code] if code in reg.index else None
     info = {"code": code, "name": CANCER_TYPE_NAMES.get(code) or code}
-    for col in ("family", "primary_tissue", "primary_template", "parent_code",
-                "subtype_key", "pediatric", "differentiation",
-                "expression_source", "source_cohort", "source_pmid", "notes",
-                "viral_etiology", "viral_agent", "fusion_driven",
-                "fusion_driver"):
+    for col in (
+        "family",
+        "primary_tissue",
+        "primary_template",
+        "parent_code",
+        "subtype_key",
+        "pediatric",
+        "differentiation",
+        "expression_source",
+        "source_cohort",
+        "source_pmid",
+        "notes",
+        "viral_etiology",
+        "viral_agent",
+        "fusion_driven",
+        "fusion_driver",
+    ):
         val = None if row is None else row.get(col)
         if val is not None and (isinstance(val, str) or not pd.isna(val)):
             # Coerce numpy scalars (e.g. numpy.bool_ for pediatric) to native
@@ -433,9 +491,7 @@ def family_display_name(family):
 def cancer_type_families():
     """``{family_slug: display_name}`` for every family present in the registry,
     so callers can render a family picker without hardcoding labels (#309)."""
-    fams = (
-        cancer_type_registry()["family"].dropna().astype(str).unique().tolist()
-    )
+    fams = cancer_type_registry()["family"].dropna().astype(str).unique().tolist()
     return {f: family_display_name(f) for f in sorted(fams)}
 
 
@@ -694,6 +750,180 @@ def tme_marker_gene_ids(cell_type=None):
     return set(tme_markers_df(cell_type=cell_type)["Ensembl_Gene_ID"])
 
 
+# ---------- Normal host-organ parenchymal background markers ----------
+def normal_parenchyma_markers_df(organ=None):
+    """DataFrame of adult host-organ parenchymal background marker genes.
+
+    Used to detect non-malignant host-organ RNA contamination in metastatic
+    biopsies (e.g. adult hepatocyte RNA in a liver metastasis, excluding
+    oncofetal HCC markers such as ``AFP``).
+
+    Parameters
+    ----------
+    organ : str or None, optional
+        One of ``liver_hepatocyte``, ``lung_alveolar``, ``brain_cns``,
+        ``pancreas_exocrine``, ``skeletal_muscle``, ``adipose``, or ``None``
+        for all organs.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Columns ``Organ``, ``Symbol``, ``Ensembl_Gene_ID``.
+    """
+    df = get_data("normal-parenchyma-markers")
+    if organ is not None:
+        key = str(organ).strip()
+        valid = set(df["Organ"].unique())
+        if key not in valid:
+            raise ValueError(
+                f"Unknown host organ {organ!r}; expected one of {sorted(valid)}."
+            )
+        df = df[df["Organ"] == key]
+    return df
+
+
+def host_organ_background_panels():
+    """Dict mapping each host organ name to its ordered marker gene symbols.
+
+    Returns
+    -------
+    dict[str, list[str]]
+        ``{organ: [Symbol, ...]}`` preserving curated CSV order.
+    """
+    df = normal_parenchyma_markers_df()
+    return {
+        str(organ): group["Symbol"].tolist()
+        for organ, group in df.groupby("Organ", sort=False)
+    }
+
+
+def normal_parenchyma_gene_symbols(organ=None):
+    """Ordered unique gene symbols for normal host-organ parenchymal markers.
+
+    Parameters
+    ----------
+    organ : str or None, optional
+        Host organ panel name or ``None`` for all organs.
+
+    Returns
+    -------
+    list[str]
+    """
+    df = normal_parenchyma_markers_df(organ=organ)
+    return list(dict.fromkeys(df["Symbol"].tolist()))
+
+
+def normal_parenchyma_gene_ids(organ=None):
+    """Ordered unique Ensembl gene IDs for normal host-organ parenchymal markers.
+
+    Parameters
+    ----------
+    organ : str or None, optional
+        Host organ panel name or ``None`` for all organs.
+
+    Returns
+    -------
+    list[str]
+    """
+    df = normal_parenchyma_markers_df(organ=organ)
+    return list(dict.fromkeys(df["Ensembl_Gene_ID"].tolist()))
+
+
+# ---------- Pathway & immune-escape gene sets (gene-sets.csv) ----------
+def gene_sets_df(category=None):
+    """DataFrame of curated pathway and immune gene sets from ``gene-sets.csv``.
+
+    Parameters
+    ----------
+    category : str or None, optional
+        Category name such as ``"MHC1_presentation"``, ``"MHC2_presentation"``,
+        ``"Interferon_response"``, ``"Immune_escape"``, ``"Oncogenes"``,
+        ``"Tumor_suppressors"``, ``"DNA_repair"``, ``"Growth_receptors"``,
+        ``"Immune_checkpoints"``, or ``"TLR"``. Pass ``None`` for all rows.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Columns ``Symbol``, ``Ensembl_Gene_ID``, ``Category``.
+    """
+    df = get_data("gene-sets")
+    if category is not None:
+        key = str(category).strip()
+        valid = set(df["Category"].unique())
+        if key not in valid:
+            raise ValueError(
+                f"Unknown gene-set category {category!r}; expected one of {sorted(valid)}."
+            )
+        df = df[df["Category"] == key]
+    return df
+
+
+def gene_set_categories():
+    """Ordered list of category names available in ``gene-sets.csv``.
+
+    Returns
+    -------
+    list[str]
+    """
+    df = gene_sets_df()
+    return list(dict.fromkeys(df["Category"].tolist()))
+
+
+def gene_set_symbols(category):
+    """Ordered unique gene symbols belonging to a ``gene-sets.csv`` category.
+
+    Parameters
+    ----------
+    category : str
+        Category name from :func:`gene_set_categories`.
+
+    Returns
+    -------
+    list[str]
+    """
+    df = gene_sets_df(category=category)
+    return list(dict.fromkeys(df["Symbol"].tolist()))
+
+
+def gene_set_ids(category):
+    """Ordered unique Ensembl gene IDs belonging to a ``gene-sets.csv`` category.
+
+    Parameters
+    ----------
+    category : str
+        Category name from :func:`gene_set_categories`.
+
+    Returns
+    -------
+    list[str]
+    """
+    df = gene_sets_df(category=category)
+    return list(dict.fromkeys(df["Ensembl_Gene_ID"].tolist()))
+
+
+def immune_escape_gene_symbols():
+    """Curated immune-escape and antigen-presentation gene symbols.
+
+    Unites MHC Class I APM, MHC Class II APM, and IFN-gamma / extrinsic killing
+    escape genes from the ``Immune_escape`` category in ``gene-sets.csv``.
+
+    Returns
+    -------
+    list[str]
+    """
+    return gene_set_symbols("Immune_escape")
+
+
+def immune_escape_gene_ids():
+    """Curated immune-escape and antigen-presentation Ensembl gene IDs.
+
+    Returns
+    -------
+    list[str]
+    """
+    return gene_set_ids("Immune_escape")
+
+
 # ---------- Degradation gene pairs (transcript length FFPE index) ----------
 def degradation_gene_pairs_df():
     """DataFrame of (short, long) gene pairs with expected long/short ratios.
@@ -851,15 +1081,21 @@ def cancer_family_groups():
     ``CNS_EMBRYONAL`` is its own group (kept separate from ``GLIAL``/``CNS`` so
     embryonal vs glial CNS still hard-veto — the strong MBL≠GBM guarantee)."""
     df = get_data("cancer-family-panels")
-    return dict(df[["Family", "family_group"]].drop_duplicates()
-                .itertuples(index=False, name=None))
+    return dict(
+        df[["Family", "family_group"]]
+        .drop_duplicates()
+        .itertuples(index=False, name=None)
+    )
 
 
 def cancer_family_display_names():
     """Dict of ``{Family: display_name}`` (human-readable fine-panel labels)."""
     df = get_data("cancer-family-panels")
-    return dict(df[["Family", "display_name"]].drop_duplicates()
-                .itertuples(index=False, name=None))
+    return dict(
+        df[["Family", "display_name"]]
+        .drop_duplicates()
+        .itertuples(index=False, name=None)
+    )
 
 
 # ---------- Compartment (cell-of-origin super-class) panels ----------
@@ -889,8 +1125,10 @@ def cancer_compartment_panel(compartment):
 def cancer_compartment_panels():
     """Dict of ``{compartment: [Symbol, ...]}`` for all compartments."""
     df = get_data("cancer-compartment-panels")
-    return {comp: grp["Symbol"].tolist()
-            for comp, grp in df.groupby("Compartment", sort=False)}
+    return {
+        comp: grp["Symbol"].tolist()
+        for comp, grp in df.groupby("Compartment", sort=False)
+    }
 
 
 # ---------- Pairwise type discriminators (the "differential" question) ----------
@@ -946,8 +1184,7 @@ def _validate_cancer_type_discriminator_policy(df):
     missing = sorted(policy_columns - set(df.columns))
     if missing:
         raise ValueError(
-            "cancer-type discriminators are missing safety policy columns: "
-            f"{missing}"
+            f"cancer-type discriminators are missing safety policy columns: {missing}"
         )
 
     roles = df["evidence_role"].fillna("").astype(str).str.strip()
@@ -968,9 +1205,7 @@ def _validate_cancer_type_discriminator_policy(df):
             f"{invalid_scopes}"
         )
 
-    conflict_policies = (
-        df["conflict_policy"].fillna("").astype(str).str.strip()
-    )
+    conflict_policies = df["conflict_policy"].fillna("").astype(str).str.strip()
     invalid_conflict_policies = sorted(set(conflict_policies) - {"abstain"})
     if invalid_conflict_policies:
         raise ValueError(
@@ -1001,9 +1236,7 @@ def _validate_cancer_type_discriminator_policy(df):
     registry = get_data("cancer-type-registry.csv")
     target_by_code = registry.set_index("code")["is_classification_target"]
     is_target = _truthy_values(df["favors"].map(target_by_code))
-    unsafe_targets = sorted(
-        set(df.loc[promotes & ~is_target, "favors"].astype(str))
-    )
+    unsafe_targets = sorted(set(df.loc[promotes & ~is_target, "favors"].astype(str)))
     if unsafe_targets:
         raise ValueError(
             "cancer-type discriminators cannot promote registry "
@@ -1111,8 +1344,10 @@ def cancer_type_discriminator(type_a, type_b, *, ancestor_fallback=False):
         type_b=type_b,
         ancestor_fallback=ancestor_fallback,
     )
-    return {code: list(grp[["Symbol", "direction"]].itertuples(index=False, name=None))
-            for code, grp in df.groupby("favors", sort=False)}
+    return {
+        code: list(grp[["Symbol", "direction"]].itertuples(index=False, name=None))
+        for code, grp in df.groupby("favors", sort=False)
+    }
 
 
 def cancer_type_discriminator_consensus(nominations):
@@ -1130,9 +1365,7 @@ def cancer_type_discriminator_consensus(nominations):
     the current artifact), and ``report_code`` (always ``None``).
     """
     items = list(
-        nominations.items()
-        if isinstance(nominations, Mapping)
-        else nominations
+        nominations.items() if isinstance(nominations, Mapping) else nominations
     )
     discriminators = cancer_type_discriminators_df()
     allowed = set(
@@ -1144,10 +1377,7 @@ def cancer_type_discriminator_consensus(nominations):
         if (contrast, favored) not in allowed
     )
     if invalid:
-        raise ValueError(
-            "unknown cancer-type discriminator nominations: "
-            f"{invalid}"
-        )
+        raise ValueError(f"unknown cancer-type discriminator nominations: {invalid}")
 
     hypotheses = tuple(sorted({str(favored) for _, favored in items}))
     if not hypotheses:
@@ -1162,9 +1392,7 @@ def cancer_type_discriminator_consensus(nominations):
     non_targets = tuple(
         code
         for code in hypotheses
-        if not _truthy_values(
-            target_by_code.reindex([code])
-        ).iloc[0]
+        if not _truthy_values(target_by_code.reindex([code])).iloc[0]
     )
     return {
         "status": status,
@@ -1214,8 +1442,7 @@ def cancer_supertype_panel(supertype):
 def cancer_supertype_panels():
     """Dict of ``{supertype: [Symbol, ...]}`` for all supertypes."""
     df = get_data("cancer-supertype-panels")
-    return {s: grp["Symbol"].tolist()
-            for s, grp in df.groupby("Supertype", sort=False)}
+    return {s: grp["Symbol"].tolist() for s, grp in df.groupby("Supertype", sort=False)}
 
 
 def cancer_classification_ontology():
@@ -1245,6 +1472,7 @@ def cancer_lineage_path(node):
                 seen.add(p)
                 _up(p)
                 order.append(p)
+
     _up(node)
     return order + [node]
 
@@ -1263,8 +1491,11 @@ def cancer_lineage_groups():
     :func:`cancer_family_groups`, which rolls up *gene-panel* families for
     scoring vetoes; this rolls up *registry* families by histogenesis."""
     df = get_data("cancer-lineage-groups")
-    return dict(df[["family", "lineage_group"]].drop_duplicates()
-                .itertuples(index=False, name=None))
+    return dict(
+        df[["family", "lineage_group"]]
+        .drop_duplicates()
+        .itertuples(index=False, name=None)
+    )
 
 
 def cancer_lineage_group_overrides():
@@ -1295,7 +1526,7 @@ def cancer_lineage_group(cancer_type):
         return None
     overrides = cancer_lineage_group_overrides()
     cur, seen = code, set()
-    while cur and cur not in seen:                  # nearest override up the chain
+    while cur and cur not in seen:  # nearest override up the chain
         seen.add(cur)
         if cur in overrides:
             return overrides[cur]
@@ -1317,6 +1548,7 @@ def cancer_lineage_group(cancer_type):
 # gate. Markers overlap the EMBRYONAL/GERM_CELL/CNS_EMBRYONAL family panels by
 # design (there the stem program IS the lineage) — that overlap is expected.
 
+
 def stem_cell_panels_df(panel=None):
     """DataFrame of stem-cell marker panels: ``Panel, program, Symbol,
     Ensembl_Gene_ID`` (``program`` ∈ {pluripotent, tissue_specific})."""
@@ -1334,8 +1566,7 @@ def stem_cell_panel(panel):
 def stem_cell_panels():
     """Dict of ``{panel: [Symbol, ...]}`` for all stem-cell marker panels."""
     df = get_data("stem-cell-marker-panels")
-    return {p: g["Symbol"].tolist()
-            for p, g in df.groupby("Panel", sort=False)}
+    return {p: g["Symbol"].tolist() for p, g in df.groupby("Panel", sort=False)}
 
 
 # ---------- Cancer lineage panels (parent → child discrimination) ----------
@@ -1389,7 +1620,8 @@ def cancer_lineage_panels():
     df = get_data("cancer-lineage-panels")
     out: dict[str, dict[str, list[tuple[str, str]]]] = {}
     for (family, child), group in df.groupby(
-        ["Family", "Child_Code"], sort=False,
+        ["Family", "Child_Code"],
+        sort=False,
     ):
         out.setdefault(str(family), {})[str(child)] = list(
             zip(group["Symbol"], group["Direction"])
@@ -1749,8 +1981,7 @@ def cancer_subtype_group(group_code, *, under=None):
     df = cancer_subtype_groupings()
     members = df[df["group_code"] == group_code]["member_code"].tolist()
     if under is not None:
-        parent_of = (cancer_type_registry()
-                     .set_index("code")["parent_code"].to_dict())
+        parent_of = cancer_type_registry().set_index("code")["parent_code"].to_dict()
         members = [m for m in members if under in _walk_ancestors(m, parent_of)]
     return members
 
@@ -1911,8 +2142,10 @@ def cohort_registry_df():
 def cohort_registry():
     """``{cohort_id: {column: value}}`` view of :func:`cohort_registry_df`."""
     df = cohort_registry_df()
-    return {str(r["cohort_id"]): {k: r[k] for k in df.columns if k != "cohort_id"}
-            for _, r in df.iterrows()}
+    return {
+        str(r["cohort_id"]): {k: r[k] for k in df.columns if k != "cohort_id"}
+        for _, r in df.iterrows()
+    }
 
 
 def cohort_kind(cohort_id):
@@ -2122,6 +2355,65 @@ def cancer_type_gene_sets(cancer_type):
     result = {}
     for role, group in sub.groupby("Role"):
         result[role] = dict(zip(group["Ensembl_Gene_ID"], group["Symbol"]))
+    return result
+
+
+def cancer_driver_gene_symbols(
+    cancer_type=None,
+    roles=("driver", "suppressor", "repair", "fusion"),
+):
+    """Curated cancer driver/suppressor/repair/fusion gene symbols.
+
+    Parameters
+    ----------
+    cancer_type : str or None, optional
+        TCGA cancer code or alias (e.g. ``"SKCM"``, ``"melanoma"``). Pass
+        ``None`` to aggregate across all cancer types in ``cancer-type-genes``.
+    roles : iterable of str or None, optional
+        Role filter applied to the ``Role`` column of ``cancer-type-genes``.
+        Pass ``None`` to include all roles.
+
+    Returns
+    -------
+    list[str]
+        Ordered unique gene symbols matching the requested cancer type and roles.
+    """
+    df = get_data("cancer-type-genes")
+    if cancer_type is not None:
+        code = resolve_cancer_type(cancer_type)
+        df = df[df["Cancer_Type"] == code]
+    if roles is not None:
+        allowed = {str(r).strip().lower() for r in roles}
+        df = df[df["Role"].astype(str).str.strip().str.lower().isin(allowed)]
+    return list(dict.fromkeys(df["Symbol"].tolist()))
+
+
+def cancer_driver_gene_ids(
+    cancer_type=None,
+    roles=("driver", "suppressor", "repair", "fusion"),
+):
+    """Curated cancer driver/suppressor/repair/fusion Ensembl gene IDs.
+
+    Parameters
+    ----------
+    cancer_type : str or None, optional
+        TCGA cancer code or alias, or ``None`` for pan-cancer aggregation.
+    roles : iterable of str or None, optional
+        Role filter applied to ``cancer-type-genes`` (``None`` for all roles).
+
+    Returns
+    -------
+    list[str]
+        Ordered unique Ensembl gene IDs matching the filter.
+    """
+    df = get_data("cancer-type-genes")
+    if cancer_type is not None:
+        code = resolve_cancer_type(cancer_type)
+        df = df[df["Cancer_Type"] == code]
+    if roles is not None:
+        allowed = {str(r).strip().lower() for r in roles}
+        df = df[df["Role"].astype(str).str.strip().str.lower().isin(allowed)]
+    return list(dict.fromkeys(df["Ensembl_Gene_ID"].tolist()))
 
 
 # ---------- Multispecific T-cell Engagers (custom filtering) ----------
@@ -2418,7 +2710,6 @@ def cta_paralog_symbols(name: str) -> list[str]:
     return [sym] if sym else []
 
 
-
 # Which proteoform collapse a folded CTA panel should match. 'cdna' = the
 # read-recovery collapse_cdna_identical frame (pirlygenes' matrix default);
 # 'protein' = the protein-abundance collapse_protein_identical fold (what
@@ -2435,10 +2726,15 @@ def CTA_proteoform_symbols(kind="cdna"):
     longer key any row. ``kind`` is ``'cdna'`` (collapse_cdna_identical) or
     ``'protein'`` (collapse_protein_identical / trufflepig's fold). Pair:
     :func:`CTA_proteoform_ids` for the ``Ensembl_Gene_ID`` column."""
-    from .expression.protein_groups import (fold_symbols_to_canonical,
-                                            fold_to_cdna_canonical_symbol)
-    fold = {"cdna": fold_to_cdna_canonical_symbol,
-            "protein": fold_symbols_to_canonical}[kind]
+    from .expression.protein_groups import (
+        fold_symbols_to_canonical,
+        fold_to_cdna_canonical_symbol,
+    )
+
+    fold = {
+        "cdna": fold_to_cdna_canonical_symbol,
+        "protein": fold_symbols_to_canonical,
+    }[kind]
     return fold(CTA_gene_names())
 
 
@@ -2448,10 +2744,14 @@ def CTA_proteoform_ids(kind="cdna"):
     CTA by its ENSG. Order-preserving + de-duplicated. The ENSG-keyed parallel of
     :func:`CTA_proteoform_symbols` — robust to symbol renames. ``kind`` is
     ``'cdna'`` or ``'protein'`` (see that function)."""
-    from .expression.protein_groups import (fold_to_cdna_canonical_id,
-                                            fold_to_protein_canonical_id)
-    fold = {"cdna": fold_to_cdna_canonical_id,
-            "protein": fold_to_protein_canonical_id}[kind]
+    from .expression.protein_groups import (
+        fold_to_cdna_canonical_id,
+        fold_to_protein_canonical_id,
+    )
+
+    fold = {"cdna": fold_to_cdna_canonical_id, "protein": fold_to_protein_canonical_id}[
+        kind
+    ]
     return fold(CTA_gene_ids())
 
 
@@ -2471,13 +2771,15 @@ def CTA_partition(return_type="gene_ids", ensembl_release=112):
 
 
 # ---------- Cancer-type key genes (biomarkers + therapy targets) #110 ----------
-THERAPY_ELIGIBILITY_BASES = frozenset({
-    "confirmed_nut_carcinoma_diagnosis",
-    "histology",
-    "histology_and_alk_positive",
-    "hla_and_antigen_expression",
-    "tumor_agnostic_alteration",
-})
+THERAPY_ELIGIBILITY_BASES = frozenset(
+    {
+        "confirmed_nut_carcinoma_diagnosis",
+        "histology",
+        "histology_and_alk_positive",
+        "hla_and_antigen_expression",
+        "tumor_agnostic_alteration",
+    }
+)
 
 
 def cancer_key_genes_df():
@@ -2517,13 +2819,10 @@ def cancer_key_genes_df():
         df["requires_verified_alteration"] = normalized.astype("boolean")
     if "eligibility_basis" in df.columns:
         bases = df["eligibility_basis"].dropna().astype(str).str.strip()
-        unknown = sorted(
-            set(bases[bases.ne("")]) - THERAPY_ELIGIBILITY_BASES
-        )
+        unknown = sorted(set(bases[bases.ne("")]) - THERAPY_ELIGIBILITY_BASES)
         if unknown:
             raise ValueError(
-                "cancer-key-genes contains unknown eligibility_basis values: "
-                f"{unknown}"
+                f"cancer-key-genes contains unknown eligibility_basis values: {unknown}"
             )
     return df
 
@@ -2578,7 +2877,9 @@ def _key_gene_tile(cancer_code, subtype, *, role):
     registry_codes = registry["code"].astype(str)
     matched = registry[registry_codes.eq(code)]
     missing_tokens = {"", "nan", "none", "<na>"}
-    parent = "" if matched.empty else str(matched.iloc[0].get("parent_code", "")).strip()
+    parent = (
+        "" if matched.empty else str(matched.iloc[0].get("parent_code", "")).strip()
+    )
     is_registered_child = parent.casefold() not in missing_tokens
 
     # A registered child with its own role-specific panel is authoritative.
@@ -3007,8 +3308,10 @@ def cancer_viral_antigens(virus=None):
     returns that virus's list of antigens (``[]`` if unknown); otherwise a
     ``{virus: [antigen, ...]}`` map over the whole table."""
     df = cancer_viral_antigens_df()
+
     def _split(s):
         return [a.strip() for a in str(s).split(";") if a.strip()]
+
     if virus is not None:
         v = str(virus).strip().lower()
         hit = df[df["virus"].astype(str).str.lower() == v]
@@ -3027,10 +3330,15 @@ def viral_antigens_for_cancer(cancer_type):
     df = cancer_viral_antigens_df()
     out = []
     for r in df.itertuples():
-        cohorts = {c.strip() for c in str(r.associated_cohorts).split(";")
-                   if c.strip() and c.strip().lower() != "nan"}
+        cohorts = {
+            c.strip()
+            for c in str(r.associated_cohorts).split(";")
+            if c.strip() and c.strip().lower() != "nan"
+        }
         if code in cohorts:
-            ants = [a.strip() for a in str(r.targetable_antigens).split(";") if a.strip()]
+            ants = [
+                a.strip() for a in str(r.targetable_antigens).split(";") if a.strip()
+            ]
             out.append((str(r.virus), ants))
     return out
 
@@ -3048,15 +3356,23 @@ def fusion_partners(gene, *, side=None):
     df = cancer_fusions_df()
     out = set()
     if side in (None, "5prime"):
-        out |= set(df.loc[df["gene_5prime"].astype(str).str.upper() == g, "gene_3prime"])
+        out |= set(
+            df.loc[df["gene_5prime"].astype(str).str.upper() == g, "gene_3prime"]
+        )
     if side in (None, "3prime"):
-        out |= set(df.loc[df["gene_3prime"].astype(str).str.upper() == g, "gene_5prime"])
+        out |= set(
+            df.loc[df["gene_3prime"].astype(str).str.upper() == g, "gene_5prime"]
+        )
     return {p for p in out if isinstance(p, str) and p.strip()}
 
 
 def cancer_types_with_fusion(
-    fusion=None, *, partner=None, partner_family=None,
-    defining_only=False, as_rows=False,
+    fusion=None,
+    *,
+    partner=None,
+    partner_family=None,
+    defining_only=False,
+    as_rows=False,
 ):
     """Reverse fusion lookup: cancer types matching a fusion, a partner gene, or
     a partner *family* — the inverse of :func:`fusion_status` / :func:`cancer_fusions`.
@@ -3074,9 +3390,7 @@ def cancer_types_with_fusion(
     """
     given = [x for x in (fusion, partner, partner_family) if x is not None]
     if len(given) != 1:
-        raise ValueError(
-            "pass exactly one of fusion=, partner=, or partner_family="
-        )
+        raise ValueError("pass exactly one of fusion=, partner=, or partner_family=")
     df = cancer_fusions(defining_only=defining_only)
     g5 = df["gene_5prime"].astype(str).str.upper()
     g3 = df["gene_3prime"].astype(str).str.upper()
@@ -3106,8 +3420,10 @@ def protein_family(gene):
     clear family annotation in ``cancer-fusions.csv``."""
     g = str(gene).strip().upper()
     df = cancer_fusions_df()
-    for col, fam in (("gene_5prime", "gene_5prime_family"),
-                     ("gene_3prime", "gene_3prime_family")):
+    for col, fam in (
+        ("gene_5prime", "gene_5prime_family"),
+        ("gene_3prime", "gene_3prime_family"),
+    ):
         hit = df.loc[df[col].astype(str).str.upper() == g, fam]
         for v in hit:
             if isinstance(v, str) and v.strip():
@@ -3154,11 +3470,37 @@ def burden_category(cancer_type):
 # data so consumers don't have to depend on the analysis package just to look
 # up the canonical cohort baseline.
 TCGA_MEDIAN_PURITY = {
-    "ACC": 0.79, "BLCA": 0.59, "BRCA": 0.73, "CESC": 0.49, "CHOL": 0.68,
-    "COAD": 0.59, "DLBC": 0.94, "ESCA": 0.50, "GBM": 0.83, "HNSC": 0.60,
-    "KICH": 0.84, "KIRC": 0.72, "KIRP": 0.78, "LAML": 0.95, "LGG": 0.87,
-    "LIHC": 0.73, "LUAD": 0.56, "LUSC": 0.67, "MESO": 0.55, "OV": 0.72,
-    "PAAD": 0.42, "PCPG": 0.69, "PRAD": 0.69, "READ": 0.60, "SARC": 0.66,
-    "SKCM": 0.65, "STAD": 0.40, "TGCT": 0.75, "THCA": 0.72, "THYM": 0.78,
-    "UCEC": 0.71, "UCS": 0.65, "UVM": 0.85,
+    "ACC": 0.79,
+    "BLCA": 0.59,
+    "BRCA": 0.73,
+    "CESC": 0.49,
+    "CHOL": 0.68,
+    "COAD": 0.59,
+    "DLBC": 0.94,
+    "ESCA": 0.50,
+    "GBM": 0.83,
+    "HNSC": 0.60,
+    "KICH": 0.84,
+    "KIRC": 0.72,
+    "KIRP": 0.78,
+    "LAML": 0.95,
+    "LGG": 0.87,
+    "LIHC": 0.73,
+    "LUAD": 0.56,
+    "LUSC": 0.67,
+    "MESO": 0.55,
+    "OV": 0.72,
+    "PAAD": 0.42,
+    "PCPG": 0.69,
+    "PRAD": 0.69,
+    "READ": 0.60,
+    "SARC": 0.66,
+    "SKCM": 0.65,
+    "STAD": 0.40,
+    "TGCT": 0.75,
+    "THCA": 0.72,
+    "THYM": 0.78,
+    "UCEC": 0.71,
+    "UCS": 0.65,
+    "UVM": 0.85,
 }
