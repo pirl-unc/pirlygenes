@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .downloads import load_registry
+from .downloads import format_bytes, load_registry
 
 
 def _active_reference_dir() -> Path:
@@ -593,18 +593,6 @@ def _snapshot_from(computed: dict, env: dict) -> InventorySnapshot:
     )
 
 
-def _format_bytes(size: int) -> str:
-    units = ["B", "KB", "MB", "GB", "TB"]
-    value = float(size)
-    for unit in units:
-        if value < 1024 or unit == units[-1]:
-            if unit == "B":
-                return f"{int(value)} B"
-            return f"{value:6.2f} {unit}"
-        value /= 1024
-    return f"{value:.2f} TB"
-
-
 def _render_flat(rows: list[CohortRowCount]) -> str:
     """One flat table, one row per cohort, sorted by sample count, with assay /
     quantification / reference as columns."""
@@ -697,7 +685,7 @@ def render_inventory(
     lines = [
         f"cancer-reference-expression  [{snapshot.data_source}]",
         f"  path:            {snapshot.data_path}",
-        f"  size on disk:    {_format_bytes(snapshot.data_size_bytes).strip()} "
+        f"  size on disk:    {format_bytes(snapshot.data_size_bytes)} "
         f"across {snapshot.shard_files} per-source shards",
         f"  cancer codes:    {snapshot.cancer_codes:,}",
         f"  source cohorts:  {len(by_source):,}",

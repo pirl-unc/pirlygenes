@@ -55,6 +55,10 @@ def test_strip_version():
     assert gi.strip_version("ENSG00000141510.17") == "ENSG00000141510"
     assert gi.strip_version("ENSG00000141510") == "ENSG00000141510"
     assert gi.strip_version(" ENSG00000141510.3 ") == "ENSG00000141510"
+    assert gi.strip_version("ENSG00000123456.1_PAR_Y") == "ENSG00000123456_PAR_Y"
+    assert gi.strip_version("ENST00000123456.4_PAR_Y") == "ENST00000123456_PAR_Y"
+    assert gi.strip_version("ENSG00000123456_PAR_Y") == "ENSG00000123456_PAR_Y"
+    assert gi.strip_version("ENSG00000123456.2_PAR_X") == "ENSG00000123456_PAR_X"
 
 
 def test_gene_for_ensembl_id_version_tolerant_and_safe():

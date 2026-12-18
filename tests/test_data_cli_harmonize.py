@@ -206,3 +206,117 @@ def test_cli_downloads_fetch_offline_sets_env_and_handles_offline_error(monkeypa
     assert seen_env == ["1"]
     assert "offline" in err.lower()
     assert "DATACACHE_OFFLINE" not in os.environ
+
+
+def test_path_size_bytes_handles_missing_nested_and_symlinks(tmp_path: Path):
+    assert downloads.path_size_bytes(tmp_path / "missing") == 0
+
+    tree = tmp_path / "tree"
+    nested = tree / "a" / "b"
+    nested.mkdir(parents=True)
+    (tree / "root.bin").write_bytes(b"x" * 100)
+    (nested / "leaf.bin").write_bytes(b"y" * 250)
+
+    external = tmp_path / "external"
+    external.mkdir()
+    ext_file = external / "huge.bin"
+    ext_file.write_bytes(b"z" * 9999)
+    (tree / "file_link.bin").symlink_to(ext_file)
+    (tree / "dir_link").symlink_to(external, target_is_directory=True)
+    (tree / "dangling_link").symlink_to(tmp_path / "does-not-exist")
+
+    assert downloads.path_size_bytes(tree) == 350
+    assert downloads.path_size_bytes(tree / "root.bin") == 100
+    assert downloads.path_size_bytes(tree / "file_link.bin") == 0
+    assert downloads.path_size_bytes(tree / "dir_link") == 0
+
+
+def test_gb_tb_boundary_formatting_matches_across_data_status_and_downloads_list(
+    monkeypatch, tmp_path: Path,
+):
+    one_gib = 1024**3
+    one_tib = 1024**4
+
+    # Both human formatters agree on GiB / TiB without returning 1024.0 GB.
+    assert downloads.format_bytes(one_gib) == "1.0 GiB"
+    assert downloads.format_bytes(one_tib) == "1.0 TiB"
+
+    fake_snapshot = {
+        "data_version": data_bundle.DATA_VERSION,
+        "cache_dir": str(tmp_path / "cache"),
+        "data_dir": str(tmp_path / "cache"),
+        "release_url": "https://example.invalid/data.tar.gz",
+        "items": {
+            "cohort-expression-matrices": {
+                "present": True,
+                "path": str(tmp_path / "cache" / "cohort-expression-matrices"),
+                "size_bytes": one_tib,
+            },
+            "pan-cancer-expression.csv": {
+                "present": True,
+                "path": str(tmp_path / "cache" / "pan-cancer-expression.csv"),
+                "size_bytes": one_gib,
+            },
+            "hpa-cell-type-expression.csv": {
+                "present": False,
+                "path": str(tmp_path / "cache" / "hpa-cell-type-expression.csv"),
+                "size_bytes": 0,
+            },
+        },
+        "all_local": False,
+    }
+    monkeypatch.setattr(data_bundle, "status", lambda: fake_snapshot)
+
+    rc_status, out_status, err_status = _run_cli(["data", "status"])
+    assert rc_status == 0 and not err_status
+    assert "1.0 TiB" in out_status
+    assert "1.0 GiB" in out_status
+    assert "1024.0 GB" not in out_status
+
+    rc_json, out_json, err_json = _run_cli(["data", "status", "--json"])
+    assert rc_json == 0 and not err_json
+    parsed = json.loads(out_json)
+    assert parsed["items"]["cohort-expression-matrices"]["size_bytes"] == one_tib
+    assert isinstance(parsed["items"]["cohort-expression-matrices"]["size_bytes"], int)
+
+    source_tib = downloads.ExpressionSource(
+        id="huge-source",
+        category="expression",
+        cancer_codes=("BRCA",),
+        source_type="gdc",
+        builder=None,
+        builder_args=(),
+        project_id=None,
+        accession=None,
+        url=None,
+        unit="TPM",
+        expected_size_gb=None,
+        citation=None,
+        special_handling=None,
+    )
+    source_gib = downloads.ExpressionSource(
+        id="medium-source",
+        category="expression",
+        cancer_codes=("LUAD",),
+        source_type="gdc",
+        builder=None,
+        builder_args=(),
+        project_id=None,
+        accession=None,
+        url=None,
+        unit="TPM",
+        expected_size_gb=None,
+        citation=None,
+        special_handling=None,
+    )
+    usages = [
+        downloads.CacheUsage(source=source_tib, on_disk_bytes=one_tib, cache_dir=tmp_path),
+        downloads.CacheUsage(source=source_gib, on_disk_bytes=one_gib, cache_dir=tmp_path),
+    ]
+    monkeypatch.setattr(downloads, "collect_cache_usage", lambda: usages)
+
+    rc_dl, out_dl, err_dl = _run_cli(["downloads", "list"])
+    assert rc_dl == 0 and not err_dl
+    assert "1.0 TiB" in out_dl
+    assert "1.0 GiB" in out_dl
+    assert "1024.0 GB" not in out_dl

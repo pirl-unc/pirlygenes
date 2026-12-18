@@ -877,7 +877,7 @@ def add_tpm_columns_from_fpkm(
             source_prefix=source_prefix,
             source_suffix=source_suffix,
         )
-    value_cols = [str(c) for c in value_cols if str(c) in out.columns]
+    value_cols = list(dict.fromkeys(str(c) for c in value_cols if str(c) in out.columns))
     if not value_cols:
         return out, {
             "applied": False,
@@ -885,11 +885,8 @@ def add_tpm_columns_from_fpkm(
             "columns": {},
         }
 
-    import pandas as pd
-
-    converted, record = fpkm_to_tpm(out, value_cols=value_cols)
-    columns = {}
-    new_cols = {}
+    target_by_source: dict[str, str] = {}
+    sources_by_target: dict[str, list[str]] = {}
     for source_col in value_cols:
         target_col = _tpm_target_col_from_fpkm(
             source_col,
@@ -898,6 +895,31 @@ def add_tpm_columns_from_fpkm(
             source_suffix=source_suffix,
             target_suffix=target_suffix,
         )
+        target_by_source[source_col] = target_col
+        sources_by_target.setdefault(target_col, []).append(source_col)
+
+    collisions = {
+        target_col: srcs
+        for target_col, srcs in sources_by_target.items()
+        if len(srcs) > 1
+    }
+    if collisions:
+        details = "; ".join(
+            f"{target!r} <- {', '.join(repr(s) for s in srcs)}"
+            for target, srcs in collisions.items()
+        )
+        raise ValueError(
+            "Multiple FPKM source columns map to the same TPM target column: "
+            f"{details}. Rename or pass distinct source columns."
+        )
+
+    import pandas as pd
+
+    converted, record = fpkm_to_tpm(out, value_cols=value_cols)
+    columns = {}
+    new_cols = {}
+    for source_col in value_cols:
+        target_col = target_by_source[source_col]
         if target_col in out.columns and not overwrite:
             columns[source_col] = {
                 "target_column": target_col,

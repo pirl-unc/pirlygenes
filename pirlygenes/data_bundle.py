@@ -223,23 +223,17 @@ def ensure_local(
 
 def status() -> dict:
     """Snapshot of cache state — used by ``pirlygenes data status``."""
+    from . import downloads
+
     root = data_dir()
     items: dict[str, dict] = {}
     for p in DOWNLOADABLE_PATHS:
         path = root / p
-        size_bytes = 0
-        if path.exists():
-            if path.is_dir():
-                size_bytes = sum(
-                    (f.stat().st_size for f in path.rglob("*") if f.is_file()),
-                    start=0,
-                )
-            else:
-                size_bytes = path.stat().st_size
+        present = path.exists()
         items[p] = {
-            "present": path.exists(),
+            "present": present,
             "path": str(path),
-            "size_bytes": size_bytes,
+            "size_bytes": downloads.path_size_bytes(path) if present else 0,
         }
     return {
         "data_version": DATA_VERSION,
@@ -260,24 +254,6 @@ def is_downloadable(relative_path: str) -> bool:
     return first in DOWNLOADABLE_PATHS or relative_path in DOWNLOADABLE_PATHS
 
 
-def _dir_size_bytes(path: Path) -> int:
-    if not path.exists():
-        return 0
-    if path.is_file():
-        try:
-            return path.stat().st_size
-        except OSError:
-            return 0
-    total = 0
-    for child in path.rglob("*"):
-        if child.is_file():
-            try:
-                total += child.stat().st_size
-            except OSError:
-                continue
-    return total
-
-
 def list_cache_versions() -> list[dict]:
     """Enumerate recognizable version-pinned bundle dirs under :func:`cache_root`.
 
@@ -290,6 +266,8 @@ def list_cache_versions() -> list[dict]:
     ``pirlygenes data prune`` to identify which dirs are upgrade
     leftovers.
     """
+    from . import downloads
+
     root = cache_root()
     if not root.exists():
         return []
@@ -322,7 +300,7 @@ def list_cache_versions() -> list[dict]:
         out.append({
             "version": child.name,
             "path": child,
-            "size_bytes": _dir_size_bytes(child),
+            "size_bytes": downloads.path_size_bytes(child),
             "is_current": child.resolve() == current.resolve(),
         })
     return out

@@ -1818,6 +1818,38 @@ def test_add_tpm_columns_from_fpkm_accepts_entity_first_columns():
     assert record["columns"]["BRCA_FPKM"]["target_column"] == "BRCA_TPM"
 
 
+@pytest.mark.parametrize("cols", [["A", "FPKM_A"], ["FPKM_A", "A"]])
+@pytest.mark.parametrize("overwrite", [False, True])
+def test_add_tpm_columns_from_fpkm_rejects_colliding_target_names(cols, overwrite):
+    df = pd.DataFrame({"FPKM_A": [1.0, 3.0], "A": [3.0, 1.0]})
+    with pytest.raises(ValueError, match="TPM_A"):
+        add_tpm_columns_from_fpkm(df, value_cols=cols, overwrite=overwrite)
+
+
+def test_add_tpm_columns_from_fpkm_allows_distinct_targets_and_dedups_same_col():
+    df = pd.DataFrame({"FPKM_A": [1.0, 3.0], "A_FPKM": [3.0, 1.0]})
+    out, record = add_tpm_columns_from_fpkm(df, value_cols=["FPKM_A", "FPKM_A", "A_FPKM"])
+    assert out["TPM_A"].tolist() == pytest.approx([250_000.0, 750_000.0])
+    assert out["A_TPM"].tolist() == pytest.approx([750_000.0, 250_000.0])
+    assert set(record["columns"]) == {"FPKM_A", "A_FPKM"}
+
+
+def test_aggregate_gene_expression_preserves_par_y_version_fallback(monkeypatch):
+    import pirlygenes.expression.aggregate as agg
+
+    monkeypatch.setattr(agg, "find_gene_and_ensembl_release_by_name", lambda _name: None)
+    df = pd.DataFrame({
+        "transcript_id": ["ENST00000123456.1", "ENST00000123456.1_PAR_Y"],
+        "tpm": [2.0, 80.0],
+    })
+    mapping = {
+        "ENST00000123456": "X",
+        "ENST00000123456_PAR_Y": "Y",
+    }
+    out = aggregate_gene_expression(df, tx_to_gene_name=mapping)
+    assert out.set_index("gene")["TPM"].to_dict() == {"X": 2.0, "Y": 80.0}
+
+
 def test_percentile_rank_expression_is_reusable():
     df = pd.DataFrame({"TPM_S1": [10.0, 20.0, 30.0]})
     out, record = percentile_rank_expression(df, value_cols=["TPM_S1"])

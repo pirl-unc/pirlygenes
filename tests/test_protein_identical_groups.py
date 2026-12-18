@@ -464,3 +464,120 @@ def test_locus_collapse_keeps_missing_subtype_measurements():
     assert missing["n_detected"].to_dict() == {"A/B": 4, "C": 8}
     assert out["unmeasured"].isna().all()
     assert out.loc[out["subtype"] == "known", "p50"].tolist() == [11.]
+
+
+def test_locus_collapse_preserves_distinct_par_y_rows_long_and_wide():
+    from pirlygenes.expression.protein_groups import (
+        add_proteoform_columns,
+        collapse_wide,
+        fold_ids,
+    )
+
+    long_df = pd.DataFrame({
+        "Ensembl_Gene_ID": ["ENSG00000123456.1", "ENSG00000123456.1_PAR_Y"],
+        "Symbol": ["X", "Y"],
+        "context": ["a", "a"],
+        "tpm": [2.0, 80.0],
+    })
+    out_long = collapse_protein_identical_loci_long(
+        long_df,
+        group_keys=["context"],
+        sum_cols=["tpm"],
+        max_cols=[],
+        member_to_canonical={},
+        canonical_to_symbol={},
+    )
+    assert out_long[["Symbol", "tpm"]].to_dict("records") == [
+        {"Symbol": "X", "tpm": 2.0},
+        {"Symbol": "Y", "tpm": 80.0},
+    ]
+    assert out_long["Member_Ensembl_Gene_IDs"].tolist() == [
+        "ENSG00000123456",
+        "ENSG00000123456_PAR_Y",
+    ]
+
+    wide_df = pd.DataFrame({
+        "Ensembl_Gene_ID": ["ENSG00000123456.1", "ENSG00000123456.1_PAR_Y"],
+        "Symbol": ["X", "Y"],
+        "tpm": [2.0, 80.0],
+    })
+    out_wide = collapse_protein_identical_loci(wide_df)
+    assert out_wide[["Symbol", "tpm"]].to_dict("records") == [
+        {"Symbol": "X", "tpm": 2.0},
+        {"Symbol": "Y", "tpm": 80.0},
+    ]
+
+    out_cw = collapse_wide(wide_df, value_cols=["tpm"], kind="cdna")
+    assert out_cw[["Symbol", "tpm"]].to_dict("records") == [
+        {"Symbol": "X", "tpm": 2.0},
+        {"Symbol": "Y", "tpm": 80.0},
+    ]
+    assert out_cw["Member_Ensembl_Gene_IDs"].tolist() == [
+        "ENSG00000123456",
+        "ENSG00000123456_PAR_Y",
+    ]
+
+    annotated = add_proteoform_columns(wide_df, kind="cdna")
+    assert annotated["Member_Ensembl_Gene_IDs"].tolist() == [
+        "ENSG00000123456",
+        "ENSG00000123456_PAR_Y",
+    ]
+    assert fold_ids(["ENSG00000123456.1", "ENSG00000123456.1_PAR_Y"], kind="cdna") == [
+        "ENSG00000123456",
+        "ENSG00000123456_PAR_Y",
+    ]
+
+
+def test_locus_collapse_keeps_missing_gene_ids_separate_long_and_wide():
+    from pirlygenes.expression.protein_groups import (
+        add_proteoform_columns,
+        collapse_wide,
+    )
+
+    long_df = pd.DataFrame({
+        "Ensembl_Gene_ID": [None, np.nan, ""],
+        "Symbol": ["X", "Y", "Z"],
+        "context": ["a", "a", "a"],
+        "tpm": [2.0, 80.0, 5.0],
+    })
+    out_long = collapse_protein_identical_loci_long(
+        long_df,
+        group_keys=["context"],
+        sum_cols=["tpm"],
+        max_cols=[],
+        member_to_canonical={},
+        canonical_to_symbol={},
+    )
+    assert out_long[["Symbol", "tpm"]].to_dict("records") == [
+        {"Symbol": "X", "tpm": 2.0},
+        {"Symbol": "Y", "tpm": 80.0},
+        {"Symbol": "Z", "tpm": 5.0},
+    ]
+    assert out_long["Member_Ensembl_Gene_IDs"].isna().all()
+
+    wide_df = pd.DataFrame({
+        "Ensembl_Gene_ID": [None, np.nan, "ENSG00000141510"],
+        "Symbol": ["X", "Y", "TP53"],
+        "tpm": [2.0, 80.0, 10.0],
+    })
+    out_wide = collapse_protein_identical_loci(wide_df)
+    assert out_wide[["Symbol", "tpm"]].to_dict("records") == [
+        {"Symbol": "X", "tpm": 2.0},
+        {"Symbol": "Y", "tpm": 80.0},
+        {"Symbol": "TP53", "tpm": 10.0},
+    ]
+
+    out_cw = collapse_wide(wide_df, value_cols=["tpm"], kind="cdna")
+    assert out_cw[["Symbol", "tpm"]].to_dict("records") == [
+        {"Symbol": "X", "tpm": 2.0},
+        {"Symbol": "Y", "tpm": 80.0},
+        {"Symbol": "TP53", "tpm": 10.0},
+    ]
+    assert out_cw.loc[out_cw["Symbol"].isin(["X", "Y"]), "Proteoform_ID"].isna().all()
+    assert out_cw.loc[out_cw["Symbol"].isin(["X", "Y"]), "Member_Ensembl_Gene_IDs"].isna().all()
+
+    annotated = add_proteoform_columns(wide_df, kind="cdna")
+    assert annotated.loc[annotated["Symbol"].isin(["X", "Y"]), "Proteoform_ID"].isna().all()
+    assert annotated.loc[annotated["Symbol"] == "TP53", "Proteoform_ID"].tolist() == [
+        "ENSG00000141510"
+    ]

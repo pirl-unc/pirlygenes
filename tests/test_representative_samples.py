@@ -164,3 +164,27 @@ def test_neuroendocrine_axis_has_representatives():
     assert {"NET_PANCREAS", "SCLC"} <= set(ne), f"NE axis under-covered: {ne}"
     w = accessors.representative_cohort_samples("NET_PANCREAS")
     assert [c for c in w.columns if c.startswith("NET_PANCREAS_rep")]
+
+
+def test_canonicalize_genes_false_emits_deprecation_warning_and_keeps_output(monkeypatch):
+    import warnings
+    import oncoref
+
+    stub = pd.DataFrame({
+        "Ensembl_Gene_ID": ["ENSG00000141510"],
+        "Symbol": ["TP53"],
+        "PRAD_rep01": [42.0],
+    })
+    monkeypatch.setattr(oncoref, "representative_cohort_samples", lambda *_a, **_kw: stub.copy())
+
+    with warnings.catch_warnings(record=True) as caught_default:
+        warnings.simplefilter("always")
+        out_default = accessors.representative_cohort_samples("PRAD")
+        out_true = accessors.representative_cohort_samples("PRAD", canonicalize_genes=True)
+    assert not [w for w in caught_default if issubclass(w.category, DeprecationWarning)]
+
+    with pytest.warns(DeprecationWarning, match="canonicalize_genes=False"):
+        out_false = accessors.representative_cohort_samples("PRAD", canonicalize_genes=False)
+
+    pd.testing.assert_frame_equal(out_default, out_true)
+    pd.testing.assert_frame_equal(out_default, out_false)
