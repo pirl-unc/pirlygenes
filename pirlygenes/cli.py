@@ -531,24 +531,6 @@ def _offline_override(offline: bool):
             os.environ["DATACACHE_OFFLINE"] = prev
 
 
-def _dir_size_bytes(path: Path) -> int:
-    if not path.exists():
-        return 0
-    if path.is_file():
-        try:
-            return path.stat().st_size
-        except OSError:
-            return 0
-    total = 0
-    for child in path.rglob("*"):
-        if child.is_file():
-            try:
-                total += child.stat().st_size
-            except OSError:
-                continue
-    return total
-
-
 def cmd_downloads_list(_args: argparse.Namespace) -> int:
     from . import downloads
 
@@ -697,27 +679,17 @@ def cmd_data_sources(args: argparse.Namespace) -> int:
     return 0
 
 
-def _format_bytes(n: int) -> str:
-    units = ["B", "KB", "MB", "GB"]
-    f = float(n)
-    for u in units:
-        if f < 1024 or u == units[-1]:
-            return f"{f:6.1f} {u}"
-        f /= 1024
-    return f"{f:.1f} TB"
-
-
 def cmd_data_dirs(args: argparse.Namespace) -> int:
     import datacache
     from . import data_bundle, downloads
 
     loc = downloads.resolve_cache_location()
     cache_path = Path(loc.path)
-    cache_bytes = _dir_size_bytes(cache_path)
+    cache_bytes = downloads.path_size_bytes(cache_path)
 
     bundle_path = data_bundle.cache_dir()
     bundle_exists = bundle_path.exists()
-    bundle_bytes = _dir_size_bytes(bundle_path)
+    bundle_bytes = downloads.path_size_bytes(bundle_path)
     bundle_env = "PIRLYGENES_BUNDLED_DATA" if os.environ.get("PIRLYGENES_BUNDLED_DATA") else None
 
     oncoref_info: dict[str, object] | None = None
@@ -726,7 +698,7 @@ def cmd_data_dirs(args: argparse.Namespace) -> int:
         from oncoref import source_matrices
 
         mat_path = _oncoref_source_matrices_dir(source_matrices)
-        oncoref_size_bytes = _dir_size_bytes(mat_path)
+        oncoref_size_bytes = downloads.path_size_bytes(mat_path)
         oncoref_info = {
             "path": str(mat_path),
             "env_var": (
@@ -799,7 +771,7 @@ def cmd_data_dirs(args: argparse.Namespace) -> int:
 
 
 def cmd_data_status(args: argparse.Namespace) -> int:
-    from . import data_bundle
+    from . import data_bundle, downloads
 
     snap = data_bundle.status()
     if getattr(args, "json", False):
@@ -816,7 +788,11 @@ def cmd_data_status(args: argparse.Namespace) -> int:
     sys.stdout.write("  items:\n")
     for name, info in snap["items"].items():
         mark = "✓" if info["present"] else "✗"
-        size = _format_bytes(info["size_bytes"]) if info["present"] else "       "
+        size = (
+            f"{downloads.format_bytes(info['size_bytes']):>9}"
+            if info["present"]
+            else "         "
+        )
         sys.stdout.write(f"    {mark}  {size}  {name}\n")
     if not snap["all_local"]:
         sys.stdout.write(
@@ -924,6 +900,8 @@ def cmd_data_prune(args: argparse.Namespace) -> int:
         )
         return 0
 
+    from . import downloads
+
     sys.stdout.write(
         f"pirlygenes: bundled-data cache at {data_bundle.cache_root()}\n"
     )
@@ -931,23 +909,23 @@ def cmd_data_prune(args: argparse.Namespace) -> int:
         marker = "(current)" if entry["is_current"] else ""
         will_delete = entry in candidates
         action = "DELETE" if will_delete else "keep  "
-        size_mb = entry["size_bytes"] / 1e6
+        size_text = downloads.format_bytes(int(entry["size_bytes"]))
         sys.stdout.write(
             f"  {action}  {entry['version']:<10s}  "
-            f"{size_mb:7.1f} MB  {marker}\n"
+            f"{size_text:>10s}  {marker}\n"
         )
     if not candidates:
         sys.stdout.write("nothing to prune.\n")
         return 0
-    total_mb = reclaimable_bytes / 1e6
     if dry_run:
         sys.stdout.write(
-            f"\ndry run — would free {total_mb:.1f} MB across "
+            f"\ndry run — would free {downloads.format_bytes(reclaimable_bytes)} across "
             f"{len(candidates)} dir(s). Re-run with --yes to delete.\n"
         )
         return 0
     sys.stdout.write(
-        f"\ndeleted {len(deleted)} cache dir(s), freed {freed_bytes / 1e6:.1f} MB.\n"
+        f"\ndeleted {len(deleted)} cache dir(s), freed "
+        f"{downloads.format_bytes(freed_bytes)}.\n"
     )
     return 0
 

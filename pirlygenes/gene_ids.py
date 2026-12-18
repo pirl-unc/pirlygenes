@@ -11,6 +11,7 @@
 # limitations under the License.
 
 from functools import lru_cache
+import re
 from typing import Optional, Sequence, Tuple, List
 
 from tqdm import tqdm
@@ -51,9 +52,16 @@ _transcript_id_miss_cache: set[str] = set()
 # ---------------------------------------------------------------------------
 
 
+_ENSEMBL_VERSION_RE = re.compile(r"\.\d+(?=_PAR_[XY]$|$)", re.IGNORECASE)
+
+
 def strip_version(gene_id: str) -> str:
-    """``ENSG00000251562.5`` → ``ENSG00000251562`` (idempotent on bare IDs)."""
-    return str(gene_id).split(".", 1)[0].strip()
+    """Strip a trailing numeric Ensembl version while preserving locus suffixes.
+
+    Examples: ``ENSG00000251562.5`` → ``ENSG00000251562`` and
+    ``ENSG00000123456.1_PAR_Y`` → ``ENSG00000123456_PAR_Y``.
+    """
+    return _ENSEMBL_VERSION_RE.sub("", str(gene_id).strip())
 
 
 def gene_for_ensembl_id(genome, gene_id: str):

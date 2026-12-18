@@ -13,6 +13,7 @@ compatibility only. Canonical matrices are fetched by
 from __future__ import annotations
 
 import os
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
@@ -171,34 +172,55 @@ def load_registry(path: Path | None = None) -> list[ExpressionSource]:
     return out
 
 
-def _walk_size_bytes(path: Path) -> int:
-    if not path.exists():
+def path_size_bytes(path: Path | str) -> int:
+    """Return total byte size of regular files at or under ``path``.
+
+    Policy
+    ------
+    - Missing or unreadable paths return ``0``.
+    - Files or directories that disappear or raise ``OSError`` during traversal
+      are skipped cleanly.
+    - Symbolic links (files or directories) are never followed and contribute
+      ``0`` bytes, preventing double-counting of external targets or symlink
+      loops.
+    """
+    root = Path(path)
+    try:
+        st = os.lstat(root)
+    except OSError:
         return 0
-    if path.is_file():
-        try:
-            return path.stat().st_size
-        except OSError:
-            return 0
+    if stat.S_ISLNK(st.st_mode):
+        return 0
+    if stat.S_ISREG(st.st_mode):
+        return st.st_size
+    if not stat.S_ISDIR(st.st_mode):
+        return 0
     total = 0
-    for root, _dirs, files in os.walk(path):
-        for name in files:
-            try:
-                total += (Path(root) / name).stat().st_size
-            except OSError:
-                continue
+    stack = [root]
+    while stack:
+        current = stack.pop()
+        try:
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    try:
+                        if entry.is_symlink():
+                            continue
+                        if entry.is_file(follow_symlinks=False):
+                            total += entry.stat(follow_symlinks=False).st_size
+                        elif entry.is_dir(follow_symlinks=False):
+                            stack.append(Path(entry.path))
+                    except OSError:
+                        continue
+        except OSError:
+            continue
     return total
 
 
-def _format_bytes(size: int) -> str:
-    units = ["B", "KB", "MB", "GB", "TB"]
-    value = float(size)
-    for unit in units:
-        if value < 1024 or unit == units[-1]:
-            if unit == "B":
-                return f"{int(value)} B"
-            return f"{value:6.2f} {unit}"
-        value /= 1024
-    return f"{value:.2f} TB"
+def format_bytes(size: int) -> str:
+    """Format a non-negative byte count via ``datacache.format_bytes``."""
+    import datacache
+
+    return datacache.format_bytes(size)
 
 
 @dataclass(frozen=True)
@@ -209,7 +231,7 @@ class CacheUsage:
 
     @property
     def on_disk_human(self) -> str:
-        return _format_bytes(self.on_disk_bytes)
+        return format_bytes(self.on_disk_bytes)
 
 
 def collect_cache_usage(
@@ -317,10 +339,10 @@ def collect_cache_usage(
                 if source_matrices.is_cached(code)
             ]
             cache_dir = source_matrices.cache_dir()
-            size = sum(_walk_size_bytes(path) for path in paths)
+            size = sum(path_size_bytes(path) for path in paths)
         else:
             cache_dir = source_cache_dir(source.id, category=source.category)
-            size = _walk_size_bytes(cache_dir)
+            size = path_size_bytes(cache_dir)
         out.append(
             CacheUsage(
                 source=source,
@@ -353,7 +375,7 @@ def render_list(usages: Iterable[CacheUsage]) -> str:
         category_total = sum(u.on_disk_bytes for u in entries)
         grand_total += category_total
         lines.append(
-            f"== {category} ({_format_bytes(category_total)} across "
+            f"== {category} ({format_bytes(category_total)} across "
             f"{len(entries)} sources) =="
         )
         for usage in entries:
@@ -371,7 +393,7 @@ def render_list(usages: Iterable[CacheUsage]) -> str:
         lines.append("")
     lines.append(
         f"Total across {sum(len(v) for v in by_category.values())} sources: "
-        f"{_format_bytes(grand_total)}"
+        f"{format_bytes(grand_total)}"
     )
     roots = sorted({str(usage.cache_dir) for usage in usages})
     lines.append(
@@ -387,6 +409,8 @@ __all__ = [
     "CacheUsage",
     "cache_root",
     "source_cache_dir",
+    "path_size_bytes",
+    "format_bytes",
     "load_registry",
     "collect_cache_usage",
     "render_list",

@@ -92,6 +92,7 @@ from functools import lru_cache
 
 import pandas as pd
 
+from pirlygenes.gene_ids import strip_version
 from pirlygenes.load_dataset import get_data
 
 def _natural_key(s):
@@ -292,8 +293,36 @@ def fold_symbols_to_canonical(symbols) -> list[str]:
     return fold_symbols(symbols, kind="protein")
 
 
-def _strip_version(ensg: str) -> str:
-    return str(ensg).split(".")[0]
+def normalize_locus_id(value) -> str | None:
+    """Return a version-stripped locus identifier, or ``None`` when missing/blank.
+
+    Strips only a trailing numeric Ensembl version (preserving ``_PAR_Y`` /
+    ``_PAR_X`` locus suffixes) and never stringifies ``None`` / ``NaN`` into a
+    shared placeholder key.
+    """
+    if value is None or pd.isna(value):
+        return None
+    cleaned = strip_version(str(value))
+    return cleaned or None
+
+
+def _locus_group_ids(canonical_ids: list[str | None]) -> list[int]:
+    """Map canonical locus IDs to integer group keys, keeping missing IDs unique."""
+    seen: dict[str, int] = {}
+    group_ids: list[int] = []
+    next_id = 0
+    for canon in canonical_ids:
+        if canon is None:
+            group_ids.append(next_id)
+            next_id += 1
+        else:
+            gid = seen.get(canon)
+            if gid is None:
+                gid = next_id
+                seen[canon] = gid
+                next_id += 1
+            group_ids.append(gid)
+    return group_ids
 
 
 def collapse_protein_identical_loci(
@@ -313,8 +342,9 @@ def collapse_protein_identical_loci(
 
     Summation is ``min_count=1``: a member that is ``NaN`` in a column is
     ignored, and the result is ``NaN`` only if every present member is ``NaN``
-    there. Genes in no multi-member group pass through unchanged. Row order
-    follows the first original appearance of each group's representative.
+    there. Genes in no multi-member group (and rows with missing/blank IDs) pass
+    through unchanged. Row order follows the first original appearance of each
+    group's representative.
 
     Returns a new collapsed DataFrame with the same columns as ``df``.
     """
@@ -323,14 +353,14 @@ def collapse_protein_identical_loci(
     m2c = _member_to_canonical()
     work = df.reset_index(drop=True).copy()
     work["_ord"] = range(len(work))
-    sid = work[id_col].map(_strip_version)
-    # group key = canonical id for grouped genes, else the gene's own id
-    work["_gkey"] = sid.map(m2c).fillna(sid)
-    work["_is_canon"] = sid == work["_gkey"]
+    sid_list = [normalize_locus_id(v) for v in work[id_col]]
+    canon_list = [m2c.get(s, s) if s is not None else None for s in sid_list]
+    work["_gkey"] = _locus_group_ids(canon_list)
+    work["_is_canon"] = [s is not None and s == c for s, c in zip(sid_list, canon_list)]
 
     if value_cols is None:
         value_cols = work.select_dtypes(include="number").columns.tolist()
-        for helper in ("_ord",):
+        for helper in ("_ord", "_gkey"):
             if helper in value_cols:
                 value_cols.remove(helper)
 
@@ -365,8 +395,9 @@ def collapse_protein_identical_loci_long(
     space** (``min_count=1``: ``NaN`` members ignored, all-``NaN`` stays ``NaN``);
     ``max_cols`` take the max (e.g. a per-gene detection count); every other
     column is taken from the canonical member's row. The merged row is keyed by
-    the group's canonical Ensembl id + symbol. Genes in no multi-member group are
-    unchanged. Returns a new long DataFrame with the same columns.
+    the group's canonical Ensembl id + symbol. Genes in no multi-member group
+    and rows with missing/blank IDs stay separate and unchanged. Returns a new
+    long DataFrame with the same columns.
 
     ``member_to_canonical`` / ``canonical_to_symbol`` override the default
     genome-wide **protein**-identical grouping — pass the cDNA-identical maps for
@@ -380,10 +411,12 @@ def collapse_protein_identical_loci_long(
         else _canonical_id_to_symbol()
     work = df.reset_index(drop=True).copy()
     work["_ord"] = range(len(work))
-    sid = work[id_col].map(_strip_version)
-    work["_canon"] = sid.map(m2c).fillna(sid)
-    work["_is_canon"] = sid == work["_canon"]
-    full_keys = ["_canon", *group_keys]
+    sid_list = [normalize_locus_id(v) for v in work[id_col]]
+    canon_list = [m2c.get(s, s) if s is not None else None for s in sid_list]
+    work["_gkey"] = _locus_group_ids(canon_list)
+    work["_canon"] = pd.Series(canon_list, index=work.index, dtype=object)
+    work["_is_canon"] = [s is not None and s == c for s, c in zip(sid_list, canon_list)]
+    full_keys = ["_gkey", *group_keys]
 
     present_sum = [c for c in sum_cols if c in work.columns]
     present_max = [c for c in max_cols if c in work.columns]
@@ -407,8 +440,11 @@ def collapse_protein_identical_loci_long(
     # present in a given context — the reads can't be told apart). Single-locus
     # genes (``_canon`` is their own ENSG, not a group key) keep their real ENSG.
     pid = out["_canon"].map(csym)
-    out[id_col] = out[id_col].mask(pid.notna(), pid)
-    out[symbol_col] = out[symbol_col].mask(pid.notna(), pid)
+    folded = pid.notna()
+    if folded.any():
+        out[id_col] = out[id_col].mask(folded, pid)
+        if symbol_col in out.columns:
+            out[symbol_col] = out[symbol_col].mask(folded, pid)
     # Dual-identifier contract: the proteoform ID is the key, but the real
     # constituent ENSGs stay reachable for ENSG-keyed consumers via the
     # ``Member_Ensembl_Gene_IDs`` column (";"-joined; the gene's own ENSG for a
@@ -418,7 +454,9 @@ def collapse_protein_identical_loci_long(
     for member, canon in m2c.items():
         members[canon].add(member)
     members_str = {c: ";".join(sorted(ms)) for c, ms in members.items()}
-    out["Member_Ensembl_Gene_IDs"] = [members_str.get(c, c) for c in out["_canon"]]
+    out["Member_Ensembl_Gene_IDs"] = [
+        members_str.get(c, c) if c is not None else None for c in out["_canon"]
+    ]
     keep_cols = list(df.columns)
     if "Member_Ensembl_Gene_IDs" not in keep_cols:
         keep_cols = keep_cols + ["Member_Ensembl_Gene_IDs"]
@@ -446,8 +484,8 @@ def _fold_ids(ensembl_ids, m2c, c2s) -> list[str]:
     """Inner ENSG fold under explicit (member->canonical) ``m2c`` + (canonical->
     proteoform symbol) ``c2s`` maps: the group's proteoform ID if grouped, else
     the version-stripped ENSG. Used by :func:`fold_ids` and the collapse path."""
-    return _dedup(c2s.get(m2c.get(s, s), s)
-                  for s in (_strip_version(str(e).strip()) for e in ensembl_ids))
+    cleaned = (normalize_locus_id(e) for e in ensembl_ids)
+    return _dedup(c2s.get(m2c.get(s, s), s) for s in cleaned if s is not None)
 
 
 # ---- back-compat aliases over the core (prefer the kind= API above) ----------
@@ -555,29 +593,34 @@ def collapse_wide(df: pd.DataFrame, *, value_cols, kind: str = "cdna",
     members = members_by_canonical(kind)
     work = df.reset_index(drop=True).copy()
     work["_ord"] = range(len(work))
-    sid = work[id_col].map(_strip_version)
-    work["_canon"] = sid.where(~sid.map(m2c.__contains__), sid.map(m2c))
+    sid_list = [normalize_locus_id(v) for v in work[id_col]]
+    canon_list = [m2c.get(s, s) if s is not None else None for s in sid_list]
+    work["_gkey"] = _locus_group_ids(canon_list)
+    work["_canon"] = pd.Series(canon_list, index=work.index, dtype=object)
     present = [c for c in value_cols if c in work.columns]
-    rep = (work.sort_values(["_canon", "_ord"])
-               .drop_duplicates("_canon", keep="first")
-               .set_index("_canon"))
-    summed = work.groupby("_canon")[present].sum(min_count=1)
+    rep = (work.sort_values(["_gkey", "_ord"])
+               .drop_duplicates("_gkey", keep="first")
+               .set_index("_gkey"))
+    summed = work.groupby("_gkey")[present].sum(min_count=1)
     rep = pd.concat([rep.drop(columns=present), summed], axis=1)
-    canon = rep.index.to_series()
+    canon = rep["_canon"]
     pid = canon.map(c2s)                       # proteoform symbol where grouped
-    folded = pid.notna().to_numpy()
-    rep[id_col] = rep[id_col].mask(folded, pid)
-    if symbol_col in rep.columns:
-        rep[symbol_col] = rep[symbol_col].mask(folded, pid)
+    folded = pid.notna()
+    if folded.any():
+        rep[id_col] = rep[id_col].mask(folded, pid)
+        if symbol_col in rep.columns:
+            rep[symbol_col] = rep[symbol_col].mask(folded, pid)
     rep = pd.concat(
         [
             rep.drop(columns=["Proteoform_ID", "Member_Ensembl_Gene_IDs"], errors="ignore"),
             pd.DataFrame(
                 {
-                    "Proteoform_ID": rep[id_col].astype(str).to_numpy(),
-                    "Member_Ensembl_Gene_IDs": canon.map(
-                        lambda c: members.get(c, c)
-                    ).to_numpy(),
+                    "Proteoform_ID": [
+                        None if pd.isna(v) else str(v) for v in rep[id_col]
+                    ],
+                    "Member_Ensembl_Gene_IDs": [
+                        members.get(c, c) if c is not None else None for c in canon
+                    ],
                 },
                 index=rep.index,
             ),
@@ -603,9 +646,11 @@ def add_proteoform_columns(df: pd.DataFrame, *, kind: str = "cdna",
     the grouped genes with their member symbols/ENSGs/count."""
     out = df.copy()
     m2c, c2s = member_to_canonical(kind), canonical_to_symbol(kind)
-    ids = out[id_col].astype(str).map(_strip_version)
-    out["Proteoform_ID"] = [c2s.get(m2c.get(s, s), s) for s in ids]
-    out["Member_Ensembl_Gene_IDs"] = ids.to_numpy()
+    ids = [normalize_locus_id(v) for v in out[id_col]]
+    out["Proteoform_ID"] = [
+        c2s.get(m2c.get(s, s), s) if s is not None else None for s in ids
+    ]
+    out["Member_Ensembl_Gene_IDs"] = ids
     return out
 
 
@@ -671,7 +716,10 @@ def proteoform_group_of(ensembl_id, *, kind: str = "protein"):
     (not part of any >=2-locus group). ``n_members`` counts the distinct member
     *loci* (ENSGs), so it is correct even for same-symbol PAR X/Y groups whose
     member symbols dedup to one."""
-    canon = member_to_canonical(kind).get(_strip_version(ensembl_id))
+    cleaned = normalize_locus_id(ensembl_id)
+    if cleaned is None:
+        return None
+    canon = member_to_canonical(kind).get(cleaned)
     if not canon:
         return None
     member_ensgs = _canonical_to_member_ensgs(kind).get(canon, [])

@@ -786,14 +786,25 @@ def representative_cohort_samples(
         representative with ``cancer_code``; ``include_provenance=True`` adds
         ``source_cohort`` / ``source_project`` / ``n_cohort_samples``.
     canonicalize_genes
-        Retained for signature compatibility. oncoref always returns the shared
-        canonical ENSG space, so the wide outer join never splits a gene on
-        cross-release symbol drift regardless of this flag.
+        Deprecated compatibility flag (will be removed in a future breaking
+        release). OncoRef always returns canonical Ensembl gene IDs for
+        representative samples, so passing ``canonicalize_genes=False`` has no
+        effect and emits a ``DeprecationWarning``.
 
     Returns
     -------
     pd.DataFrame
     """
+    if not canonicalize_genes:
+        warnings.warn(
+            "representative_cohort_samples(..., canonicalize_genes=False) is "
+            "deprecated and has no effect because OncoRef always returns "
+            "canonical Ensembl gene IDs for representative samples. Omit "
+            "canonicalize_genes or pass True; this parameter will be removed "
+            "in a future breaking release.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
     if normalize not in ("tpm_clean", "tpm_clean_log1p"):
         raise ValueError(
             "representative_cohort_samples normalize must be 'tpm_clean' or "
