@@ -2620,13 +2620,24 @@ radioligand_target_gene_ids = _deprecate(
 #
 # Explicit historical v1 HPA helpers (CTA_historical_*, plus the frozen HPA
 # axis views CTA_testis_restricted_* / CTA_placental_restricted_*) remain
-# importable without altering active defaults.
-from oncoref.cta import (  # noqa: E402,F401
-    CTA_placental_restricted_gene_ids,
-    CTA_placental_restricted_gene_names,
-    CTA_testis_restricted_gene_ids,
-    CTA_testis_restricted_gene_names,
-)
+# importable without altering active defaults. The four HPA-axis shims are
+# resolved lazily via module ``__getattr__`` so importing ``gene_sets_cancer``
+# never triggers deprecated ``oncoref.cta`` imports eagerly.
+_HISTORICAL_HPA_CTA_EXPORTS = frozenset({
+    "CTA_placental_restricted_gene_ids",
+    "CTA_placental_restricted_gene_names",
+    "CTA_testis_restricted_gene_ids",
+    "CTA_testis_restricted_gene_names",
+})
+_CTA_COMPATIBILITY_EXPORTS = frozenset({
+    "CTA_by_axes",
+    "CTA_evidence",
+    "CTAPartitionDataFrames",
+    "CTAPartitionSets",
+    "CTA_partition_dataframes",
+    "CTA_partition_gene_ids",
+    "CTA_partition_gene_names",
+})
 from .cta_policy import (  # noqa: E402,F401
     CTA_antigen_set_gene_ids,
     CTA_antigen_set_gene_names,
@@ -2658,15 +2669,6 @@ from .cta_policy import (  # noqa: E402,F401
     CTA_unfiltered_gene_names,
     clear_cta_policy_cache,
     cta_symbol_for_alias,
-)
-from ._cta_compatibility import (  # noqa: E402,F401
-    CTA_by_axes,
-    CTA_evidence,
-    CTAPartitionDataFrames,
-    CTAPartitionSets,
-    CTA_partition_dataframes,
-    CTA_partition_gene_ids,
-    CTA_partition_gene_names,
 )
 
 
@@ -2758,6 +2760,12 @@ def CTA_proteoform_ids(kind="cdna"):
 def CTA_partition(return_type="gene_ids", ensembl_release=112):
     """Deprecated — use CTA_partition_gene_ids, CTA_partition_gene_names,
     or CTA_partition_dataframes instead."""
+    from ._cta_compatibility import (
+        CTA_partition_dataframes,
+        CTA_partition_gene_ids,
+        CTA_partition_gene_names,
+    )
+
     if return_type == "gene_ids":
         return CTA_partition_gene_ids(ensembl_release)
     elif return_type == "gene_names":
@@ -3504,3 +3512,21 @@ TCGA_MEDIAN_PURITY = {
     "UCS": 0.65,
     "UVM": 0.85,
 }
+
+
+def __getattr__(name: str):
+    if name in _HISTORICAL_HPA_CTA_EXPORTS:
+        from .cta_policy import _historical_cta_module
+
+        return getattr(_historical_cta_module(), name)
+    if name in _CTA_COMPATIBILITY_EXPORTS:
+        from . import _cta_compatibility
+
+        return getattr(_cta_compatibility, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    return sorted(
+        set(globals()) | _HISTORICAL_HPA_CTA_EXPORTS | _CTA_COMPATIBILITY_EXPORTS
+    )

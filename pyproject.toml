@@ -32,13 +32,15 @@ dependencies = [
     "datacache>=1.38.0,<3.0.0",
     "matplotlib>=3.7.0",
     "numpy>=2.0.0",
-    # oncoref owns the active target_selection / antigen_sets CTA policy
-    # (1.52.0+ 4-way CTA-M/F/MF/P sex restriction, clinical clearance, manifest
-    # provenance), cancer-type ontology, source/sample registries, and delegated
-    # expression/normalization mechanics (#655). Materialized cohort-matrix
-    # compatibility is verified against oncoref's DATA_VERSION metadata rather
-    # than pinning an exact wheel upper bound.
-    "oncoref>=1.52.0,<2.0.0",
+    # oncoref owns the active antigens / target_selection CTA policy
+    # (oncoref.antigens table/gene_ids/resolve, 4-way CTA-M/F/MF/P sex
+    # restriction, clinical clearance, manifest provenance, alt-haplotype
+    # Ensembl resolution, and housekeeping/normalization fixes), cancer-type
+    # ontology, source/sample registries, and delegated expression mechanics
+    # (#655, #701). Materialized cohort-matrix compatibility is verified
+    # against oncoref's DATA_VERSION metadata rather than pinning an exact
+    # wheel upper bound.
+    "oncoref>=1.67.22,<2.0.0",
     "openpyxl>=3.1.0",
     "pandas>=3,<4",
     # Parquet engine for the cohort-matrix / representative / percentile

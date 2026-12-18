@@ -218,3 +218,79 @@ def test_top_level_lazy_exports_include_cta_policy_surface():
     assert pirlygenes.CTA_policy_manifest()["policy_id"] == gsc.CTA_policy_id()
     assert pirlygenes.CTA_gene_ids() == gsc.CTA_gene_ids()
     assert pirlygenes.CTA_sex_partition_gene_ids() == gsc.CTA_sex_partition_gene_ids()
+
+
+def test_cta_antigen_sets_delegate_to_oncoref_antigens_gene_ids():
+    """Every active antigen set delegates cleanly to oncoref.antigens.gene_ids()."""
+    from oncoref import antigens
+
+    for group in antigen_sets.ALL_SETS:
+        assert gsc.CTA_antigen_set_gene_ids(group) == set(antigens.gene_ids(group))
+
+
+def test_cta_symbol_for_alias_resolves_via_oncoref_antigens():
+    """Active CTA aliases, hyphenated names, and versioned IDs resolve via antigens.resolve."""
+    assert gsc.cta_symbol_for_alias("MAGE-A4") == "MAGEA4"
+    assert gsc.cta_symbol_for_alias("LAGE-1") == "CTAG2"
+    assert gsc.cta_symbol_for_alias("KK-LC-1") == "CT83"
+    assert gsc.cta_symbol_for_alias("NY-ESO-1") == "CTAG1B"
+    assert gsc.cta_symbol_for_alias("CTAG1A") == "CTAG1A"
+    assert gsc.cta_symbol_for_alias("CTAG1B") == "CTAG1B"
+    assert gsc.cta_symbol_for_alias("XAGE1") == "XAGE1A"
+    assert gsc.cta_symbol_for_alias("ENSG00000185686.10") == "PRAME"
+    assert gsc.cta_symbol_for_alias("CT12.2") == "XAGE2"
+    assert gsc.cta_symbol_for_alias("MAGEA3") == "MAGEA3"
+    assert gsc.cta_symbol_for_alias("TP53") is None
+    assert gsc.cta_symbol_for_alias("not-a-gene") is None
+
+
+def test_active_cta_imports_and_queries_avoid_oncoref_cta_deprecation_warnings():
+    """Importing gene_sets_cancer and querying active CTAs emits no oncoref.cta warnings."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parent.parent
+    code = """
+import json
+import sys
+import warnings
+
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    import pirlygenes.gene_sets_cancer as gsc
+    import pirlygenes.cta_policy as cta_policy
+
+    historical_calls = []
+    cta_policy._historical_cta_module = lambda: historical_calls.append(True)
+    ids = gsc.CTA_gene_ids()
+    sel = gsc.CTA_selection_df(category="CTA", sex_restriction="CTA-P")
+    sym = gsc.cta_symbol_for_alias("LAGE-1")
+
+deprecations = [
+    str(w.message) for w in caught if issubclass(w.category, DeprecationWarning)
+]
+print(json.dumps({
+    "n_ids": len(ids),
+    "n_sel": len(sel),
+    "sym": sym,
+    "tsarina_loaded": "tsarina" in sys.modules,
+    "historical_calls": len(historical_calls),
+    "deprecations": deprecations,
+}))
+"""
+    completed = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    payload = json.loads(completed.stdout.strip().splitlines()[-1])
+    assert payload["n_ids"] > 0
+    assert payload["n_sel"] > 0
+    assert payload["sym"] == "CTAG2"
+    assert payload["tsarina_loaded"] is False
+    assert payload["historical_calls"] == 0
+    assert payload["deprecations"] == []

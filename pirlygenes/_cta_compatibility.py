@@ -12,7 +12,6 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Literal
 
-from oncoref import cta
 import pandas as pd
 from pyensembl import EnsemblRelease
 from tsarina.evidence import CTA_evidence as _current_evidence
@@ -28,6 +27,11 @@ def _active_selection_table() -> pd.DataFrame:
 
 def _active_cta_gene_ids() -> set[str]:
     return cta_policy.CTA_gene_ids()
+
+
+def _historical_cta_evidence() -> pd.DataFrame:
+    """Load historical v1 HPA CTA annotations lazily on demand."""
+    return cta_policy.CTA_historical_evidence()
 
 
 def CTA_evidence() -> pd.DataFrame:
@@ -46,7 +50,7 @@ def CTA_evidence() -> pd.DataFrame:
     if selection[key].duplicated().any():
         raise ValueError("Active OncoRef CTA selection contains duplicate Ensembl_Gene_IDs")
 
-    historical = cta.cta_evidence().copy()
+    historical = _historical_cta_evidence().copy()
     hpa_only_cols = [c for c in historical.columns if c not in selection.columns]
     text_hpa_cols = [
         c

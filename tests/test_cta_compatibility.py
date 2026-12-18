@@ -33,7 +33,7 @@ def active_panel(monkeypatch):
     })
     monkeypatch.setattr(compatibility, "_active_selection_table", lambda: selection.copy())
     monkeypatch.setattr(compatibility, "_active_cta_gene_ids", lambda: {"SELECTED"})
-    monkeypatch.setattr(compatibility.cta, "cta_evidence", lambda: historical.copy())
+    monkeypatch.setattr(compatibility, "_historical_cta_evidence", lambda: historical.copy())
     monkeypatch.setattr(compatibility, "_current_evidence", lambda: current_ms.copy())
     monkeypatch.setattr(compatibility, "_coding_gene_names", lambda release: {
         "SELECTED": "Selected", "CA_ONLY": "CaOnly", "UNSAFE": "Unsafe",

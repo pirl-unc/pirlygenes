@@ -124,8 +124,9 @@ def _reference_compatibility_source_cohorts(
     ``source_cohort`` itself is exact. In particular, the generic Treehouse
     TCGA-samples cohort and the SARC-histology cohort are distinct upstream
     identities and are never expanded into each other. Exact deprecated IDs are
-    canonicalized by oncoref; an explicitly empty selection uses a nonmatching
-    sentinel until oncoref#412 preserves empty filters itself.
+    canonicalized by oncoref; an explicitly empty selection returns a
+    nonmatching sentinel so downstream callers and mocks consistently observe
+    an empty source filter.
     """
     if source_cohort is None:
         delegated_filter = None
@@ -243,9 +244,10 @@ def _artifact_record_matches_source_filter(
 def _reference_record_is_microarray_proxy(record: Mapping[Hashable, object]) -> bool:
     """Classify proxy-scale references from structured owner provenance.
 
-    oncoref 1.8.174 filters only the normalized pipeline label, which no longer
-    says ``microarray`` for every proxy source (oncoref#482).  Prefer its public
-    scale/type fields and retain the text fallback for older metadata.
+    Used when filtering cached unfiltered summary slices or artifact-only
+    responses locally without triggering a second upstream fetch. Prefers
+    structured ``source_scale_class`` / ``source_type`` fields with a text
+    fallback for older metadata.
     """
     scale = str(record.get("source_scale_class", "")).lower()
     source_type = str(record.get("source_type", "")).lower()
@@ -330,12 +332,12 @@ def _filter_delegated_microarray_proxy(
 
 
 def _pool_reference_compatibility_rows(frame: pd.DataFrame) -> pd.DataFrame:
-    """Pool after public gene-ID projection, once per physical source.
+    """Pool cached unfiltered summary/artifact slices into one row per gene ID.
 
-    oncoref 1.8.174 pools before applying ``gene_id_style='pirlygenes'`` and
-    can consequently emit two rows for one projected ENSG (oncoref#483).
-    Source filtering has already happened upstream; collapsing here keeps the
-    compatibility promise of one sample-weighted row per public gene ID.
+    The local LRU cache fetches ``pool=False`` per-code slices so both pooled
+    and unpooled queries reuse the same cached frames; pooling here combines
+    per-source summary and artifact rows after ``gene_id_style='pirlygenes'``
+    projection with one sample-weighted row per public gene ID.
     """
     if frame.empty:
         return frame.copy()

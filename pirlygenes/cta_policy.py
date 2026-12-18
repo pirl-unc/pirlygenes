@@ -10,11 +10,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Active OncoRef CTA target-selection policy and manifest provenance (#655).
+"""Active OncoRef CTA target-selection policy and manifest provenance (#655, #701).
 
-PirlyGenes adopts OncoRef's active :mod:`oncoref.target_selection` catalog and
-manifest metadata directly rather than hardcoding historical classifier
-constants or inferring policy versions from dated output directories.
+PirlyGenes delegates active CTA membership, antigen-set algebra, and alias
+resolution to :mod:`oncoref.antigens` rather than duplicating filter logic or
+importing deprecated ``oncoref.cta`` shims on active code paths.
 
 Policy boundary
 ---------------
@@ -23,7 +23,7 @@ Policy boundary
   (``CTA``, ``Cancer Antigen only``, ``Reproductive Antigen only``, ``Other``,
   ``Unsafe``), ``cta_tier`` values, 4-way sex-restriction partitions
   (``CTA-M``, ``CTA-F``, ``CTA-MF``, ``CTA-P``), clinical organ/epitope
-  clearance metadata, and manifest provenance from ``oncoref.target_selection``.
+  clearance metadata, and alias resolution from :mod:`oncoref.antigens`.
 * **Curated clinical / tumor-marker panels** (``cancer-key-genes.csv``,
   ``cancer-type-genes.csv``, ``cancer-surfaceome.csv``, ``ADC-*.csv``,
   ``TCR-T-*.csv``, ``CAR-T-approved.csv``, lineage/family/discriminator panels):
@@ -31,7 +31,7 @@ Policy boundary
   research CTA selection policy.
 * **Explicit historical v1 HPA compatibility helpers** (``CTA_historical_*`` and
   the frozen HPA-axis views ``CTA_testis_restricted_*``,
-  ``CTA_placental_restricted_*``): import ``oncoref.cta`` explicitly for
+  ``CTA_placental_restricted_*``): import ``oncoref.cta`` lazily for
   historical reproducibility without altering active defaults.
 """
 
@@ -41,15 +41,18 @@ from collections.abc import Iterable
 from copy import deepcopy
 from functools import lru_cache
 import json
+import warnings
 
 import pandas as pd
+
+from .gene_ids import strip_version
 
 _FOUR_WAY_CTA_SEX_SETS: tuple[str, ...] = ("CTA-M", "CTA-F", "CTA-MF", "CTA-P")
 _FOUR_WAY_RA_SEX_SETS: tuple[str, ...] = ("RA-M", "RA-F", "RA-MF", "RA-P")
 
 
 def _clean_gene_id(value: str) -> str:
-    return str(value).strip().split(".", 1)[0]
+    return strip_version(value)
 
 
 def _clean_text(value) -> str | None:
@@ -154,10 +157,10 @@ def _resolve_member_symbol(gene_id: str, fallback_label: str) -> str:
 
 @lru_cache(maxsize=1)
 def _active_selection_gene_table() -> pd.DataFrame:
-    """Project OncoRef's active ``target_selection.results()`` onto member genes."""
-    from oncoref import target_selection
+    """Project OncoRef's active ``antigens.table('all')`` onto member genes."""
+    from oncoref import antigens
 
-    raw = target_selection.results()
+    raw = antigens.table("all", include_annotations=False)
     manifest = CTA_policy_manifest()
     identity_index = _gene_identity_index()
 
@@ -255,7 +258,7 @@ def CTA_selection_df(
     cta_tier: str | Iterable[str] | None = None,
     sex_restriction: str | Iterable[str] | None = None,
 ) -> pd.DataFrame:
-    """Return a detached copy of OncoRef's active ``target_selection.results()``.
+    """Return a detached copy of OncoRef's active ``antigens.table('all')``.
 
     Parameters
     ----------
@@ -272,9 +275,9 @@ def CTA_selection_df(
         (``"Male-restricted"``, ``"Female-restricted"``,
         ``"Shared male & female"``, ``"Pregnancy / peripartum-only"``).
     """
-    from oncoref import species_target_selection, target_selection
+    from oncoref import antigens, species_target_selection, target_selection
 
-    df = target_selection.results().copy()
+    df = antigens.table("all", include_annotations=False).copy()
     mask = pd.Series(True, index=df.index)
 
     if category is not None:
@@ -304,9 +307,10 @@ def CTA_selection_df(
         sex_mask = pd.Series(False, index=df.index)
         for token in wanted_sex:
             if token in sex_spec:
-                sex_class, requires_cta = sex_spec[token]
-                base = df["is_cta"] if requires_cta else df["is_reproductive_antigen"]
-                sex_mask |= base & df["sex_restriction_class"].eq(sex_class)
+                matched_entities = set(
+                    antigens.table(token, include_annotations=False)["entity_id"].astype(str)
+                )
+                sex_mask |= df["entity_id"].astype(str).isin(matched_entities)
             elif token in valid_classes:
                 sex_mask |= df["sex_restriction_class"].eq(token)
             else:
@@ -321,49 +325,29 @@ def CTA_selection_df(
     return out
 
 
-def _group_mask(table: pd.DataFrame, group: str) -> pd.Series:
-    from oncoref import antigen_sets, species_target_selection
+def CTA_antigen_set_gene_ids(group: str = "CTA") -> set[str]:
+    """Return unversioned Ensembl gene IDs for an active OncoRef antigen set.
+
+    Delegates directly to :func:`oncoref.antigens.gene_ids`. Supports
+    ``"CTA"``, ``"CA"``, ``"RA"``, ``"CA|RA"``, ``"Unsafe"``, ``"Other"``,
+    ``"Unsafe|Other"``, and OncoRef's 4-way sex-restricted sets (``"CTA-M"``,
+    ``"CTA-F"``, ``"CTA-MF"``, ``"CTA-P"``, ``"RA-M"``, ``"RA-F"``,
+    ``"RA-MF"``, ``"RA-P"``, plus legacy shorthand aliases).
+    """
+    from oncoref import antigen_sets, antigens
 
     if group not in antigen_sets.ALL_SETS:
         raise ValueError(
             f"Unknown antigen set {group!r}; choose from {antigen_sets.ALL_SETS}"
         )
-    if group in antigen_sets.EXCLUSION_CATEGORIES:
-        return table["selection_category"].isin(antigen_sets.EXCLUSION_CATEGORIES[group])
-    if group in species_target_selection.SEX_SETS:
-        sex_class, requires_cta = species_target_selection.SEX_SETS[group]
-        base = (
-            table["is_current_cta"]
-            if requires_cta
-            else table["selection_is_reproductive_antigen"]
-        )
-        return base & table["selection_sex_restriction_class"].eq(sex_class)
-    flag_col = {
-        "CTA": "is_current_cta",
-        "CA": "selection_is_cancer_antigen",
-        "RA": "selection_is_reproductive_antigen",
-        "CA|RA": "selection_is_target_candidate",
-    }[group]
-    return table[flag_col].astype(bool)
-
-
-def CTA_antigen_set_gene_ids(group: str = "CTA") -> set[str]:
-    """Return unversioned Ensembl gene IDs for an active OncoRef antigen set.
-
-    Supports ``"CTA"``, ``"CA"``, ``"RA"``, ``"CA|RA"``, ``"Unsafe"``,
-    ``"Other"``, ``"Unsafe|Other"``, and OncoRef 1.52.0's 4-way sex-restricted
-    sets (``"CTA-M"``, ``"CTA-F"``, ``"CTA-MF"``, ``"CTA-P"``, ``"RA-M"``,
-    ``"RA-F"``, ``"RA-MF"``, ``"RA-P"``, plus legacy shorthand aliases).
-    """
-    table = _active_selection_gene_table()
-    mask = _group_mask(table, group)
-    return set(table.loc[mask, "Ensembl_Gene_ID"].astype(str))
+    return set(antigens.gene_ids(group))
 
 
 def CTA_antigen_set_gene_names(group: str = "CTA") -> set[str]:
     """Return canonical gene symbols for an active OncoRef antigen set."""
+    ids = CTA_antigen_set_gene_ids(group)
     table = _active_selection_gene_table()
-    mask = _group_mask(table, group)
+    mask = table["Ensembl_Gene_ID"].astype(str).isin(ids)
     return {s for s in table.loc[mask, "Symbol"].dropna().astype(str) if s}
 
 
@@ -501,41 +485,44 @@ def CTA_sex_partition_gene_names() -> dict[str, set[str]]:
     return {group: CTA_antigen_set_gene_names(group) for group in _FOUR_WAY_CTA_SEX_SETS}
 
 
-@lru_cache(maxsize=1)
-def _alias_index() -> dict[str, str]:
-    """Case-insensitive symbol/synonym index over active CTA genes."""
-    table = _active_selection_gene_table()
-    sub = table.loc[table["is_current_cta"], ["Symbol", "selection_synonyms"]]
-    direct: dict[str, str] = {}
-    synonyms: dict[str, list[str]] = {}
-    for sym_val, raw_syns in zip(sub["Symbol"], sub["selection_synonyms"]):
-        sym = str(sym_val)
-        direct[sym.upper()] = sym
-        for syn in raw_syns or ():
-            key = str(syn).strip().upper()
-            if key:
-                synonyms.setdefault(key, []).append(sym)
-    resolved = dict(direct)
-    for key, targets in synonyms.items():
-        unique = sorted(set(targets))
-        if key not in resolved and len(unique) == 1:
-            resolved[key] = unique[0]
-    return resolved
+def _historical_cta_module():
+    """Import deprecated ``oncoref.cta`` lazily inside explicit historical helpers."""
+    with warnings.catch_warnings():
+        warnings.filterwarnings(
+            "ignore",
+            category=DeprecationWarning,
+            module=r"^oncoref\.cta$",
+        )
+        from oncoref import cta as _historical_cta
+
+    return _historical_cta
 
 
 def cta_symbol_for_alias(name: str) -> str | None:
-    """Resolve an active CTA symbol or alias, falling back to historical CTA aliases."""
+    """Resolve an active CTA symbol or alias via :func:`oncoref.antigens.resolve`,
+    falling back to historical CTA aliases for legacy/unsafe CTA names."""
     if not name:
         return None
     token = str(name).strip()
     if not token:
         return None
-    hit = _alias_index().get(token.upper())
-    if hit is not None:
-        return hit
-    from oncoref import cta as _historical_cta
+    from oncoref import antigens, gene_ids as oc_gene_ids
 
-    return _historical_cta.cta_symbol_for_alias(token)
+    matches = [group for group in antigens.resolve(token) if group.category == "CTA"]
+    if len(matches) == 1:
+        group = matches[0]
+        upper = token.upper()
+        for symbol in group.member_symbols:
+            if symbol.upper() == upper:
+                return symbol
+        if group.member_gene_ids:
+            canonical = oc_gene_ids.canonical_gene_symbol(group.member_gene_ids[0])
+            if canonical:
+                return canonical
+        if group.member_symbols:
+            return group.member_symbols[0]
+        return group.name
+    return _historical_cta_module().cta_symbol_for_alias(token)
 
 
 # --- Explicit historical v1 HPA CTA helpers ---------------------------------
@@ -543,27 +530,20 @@ def cta_symbol_for_alias(name: str) -> str | None:
 
 def CTA_historical_gene_ids() -> set[str]:
     """Frozen historical v1 HPA CTA Ensembl gene IDs (``oncoref.cta``)."""
-    from oncoref import cta as _historical_cta
-
-    return set(_historical_cta.cta_gene_ids())
+    return set(_historical_cta_module().cta_gene_ids())
 
 
 def CTA_historical_gene_names() -> set[str]:
     """Frozen historical v1 HPA CTA gene symbols (``oncoref.cta``)."""
-    from oncoref import cta as _historical_cta
-
-    return set(_historical_cta.cta_gene_names())
+    return set(_historical_cta_module().cta_gene_names())
 
 
 def CTA_historical_evidence() -> pd.DataFrame:
     """Frozen historical v1 HPA CTA evidence table (``oncoref.cta``)."""
-    from oncoref import cta as _historical_cta
-
-    return _historical_cta.cta_evidence().copy()
+    return _historical_cta_module().cta_evidence().copy()
 
 
 def clear_cta_policy_cache() -> None:
     """Clear in-process caches derived from OncoRef's active CTA selection."""
     _gene_identity_index.cache_clear()
     _active_selection_gene_table.cache_clear()
-    _alias_index.cache_clear()
