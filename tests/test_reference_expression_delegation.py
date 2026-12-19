@@ -359,16 +359,19 @@ def test_exact_cohort_filter_is_applied_before_pooling():
 
 
 @pytest.mark.parametrize("pool", [False, True])
-def test_invalid_nutm_source_is_rejected_before_pooling(pool):
-    # OncoRef #604 withholds UNC_NUTM1 and its derived artifacts: the
-    # original normalized measurements are not validated linear TPM.
-    with pytest.raises(ValueError, match="UNC_NUTM1.*invalid expression scale"):
-        accessors.cancer_reference_expression(
-            cancer_types="NUTM",
-            genes=["TP53"],
-            source_cohort="UNC_NUTM1",
-            pool=pool,
-        )
+def test_rebuilt_nutm_source_is_selected_before_pooling(pool):
+    # The replacement is linear Salmon gene TPM. Filtering it before pooling
+    # excludes the separate one-sample Treehouse study.
+    actual = accessors.cancer_reference_expression(
+        cancer_types="NUTM", genes=["TP53"], source_cohort="UNC_NUTM1", pool=pool,
+    )
+    selected = oncoref.cancer_reference_expression(
+        "NUTM", genes=["TP53"], sample_qc="all", reference_source="summary_rows",
+        normalize="tpm_clean", format="long",
+    )
+    assert actual["source_cohort"].tolist() == ["POOLED" if pool else "UNC_NUTM1"]
+    assert actual["n_samples"].tolist() == [3]
+    np.testing.assert_allclose(actual["expression"], selected["expression"])
 
 
 @pytest.mark.parametrize(

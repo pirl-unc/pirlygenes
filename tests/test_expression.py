@@ -2562,11 +2562,28 @@ def test_cached_derived_reference_views_match_uncached_semantics(monkeypatch):
     )
     pd.testing.assert_frame_equal(cached_legacy, cold_legacy)
 
-    # Invalid source must still be rejected even if the cohort was cached unfiltered.
-    _ = cancer_reference_expression(cancer_types="NUTM", genes=["TP53"])
-    with pytest.raises(ValueError, match="UNC_NUTM1.*invalid expression scale"):
-        cancer_reference_expression(
-            cancer_types="NUTM",
-            genes=["TP53"],
-            source_cohort="UNC_NUTM1",
-        )
+
+@pytest.mark.parametrize("warm", [None, "UNC_NUTM1"])
+def test_explicit_source_withdrawal_overrides_cached_rows(monkeypatch, warm):
+    from oncoref import expression as owner
+
+    monkeypatch.setattr(
+        expression_accessors,
+        "_DELEGATED_REFERENCE_CACHE",
+        expression_accessors.DelegatedReferenceExpressionCache(),
+    )
+    options = dict(cancer_types="NUTM", genes=["TP53"])
+    cached = cancer_reference_expression(**options, source_cohort=warm)
+    assert "UNC_NUTM1" in set(cached["source_cohort"])
+
+    # Simulate withdrawal of a previously usable study. OncoRef now marks
+    # such sources unavailable, even if a sibling study remains readable.
+    monkeypatch.setattr(
+        owner, "INVALID_SOURCE_SCALE_CLASSES",
+        owner.INVALID_SOURCE_SCALE_CLASSES | {"salmon_gene_tpm"},
+    )
+    for requested in ("UNC_NUTM1", ["UNC_NUTM1", "TREEHOUSE_POLYA_25_01"]):
+        with pytest.raises(ValueError, match="UNC_NUTM1.*invalid expression scale"):
+            cancer_reference_expression(**options, source_cohort=requested)
+    other = cancer_reference_expression(**options, source_cohort="TREEHOUSE_POLYA_25_01")
+    assert other["n_samples"].tolist() == [1]

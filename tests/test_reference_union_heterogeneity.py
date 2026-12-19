@@ -91,7 +91,7 @@ def test_pool_collapses_multisource_n_weighted_per_gene_availability():
     """pool=True collapses a multi-source code's per-cohort rows into one
     n-weighted pooled row per gene, pooling only the cohorts that measured the
     gene (per-gene availability)."""
-    # Use two validated linear-TPM sources; UNC_NUTM1 is withheld by OncoRef.
+    # Chordoma has two validated linear-TPM sources with different gene coverage.
     base = cancer_reference_expression(cancer_types="SARC_CHOR", normalize="tpm")
     pooled = cancer_reference_expression(cancer_types="SARC_CHOR", normalize="tpm",
                                          pool=True)
