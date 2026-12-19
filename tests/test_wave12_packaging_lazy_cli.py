@@ -181,11 +181,11 @@ def test_pyproject_packaging_and_oncoref_compatibility():
 
     deps = project["dependencies"]
     assert "datacache>=1.38.0,<3.0.0" in deps
-    assert "oncoref>=1.67.22,<2.0.0" in deps
+    assert "oncoref>=1.67.29,<2.0.0" in deps
 
     ruff_lint = data["tool"]["ruff"]["lint"]
     assert ruff_lint["select"] == ["E4", "E7", "E9", "F"]
 
     major, minor, patch = (int(part) for part in oncoref.__version__.split(".")[:3])
-    assert (major, minor, patch) >= (1, 67, 22)
+    assert (major, minor, patch) >= (1, 67, 29)
     assert major < 2

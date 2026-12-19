@@ -667,7 +667,10 @@ def cohort_expression_matrices(
     provenance) so downstream never re-normalizes inconsistently (#319).
 
     ``cancer_types`` / ``genes`` select cohorts and genes (aggregate codes like
-    ``SARC`` expand to their subtypes). Values are the per-cohort medians.
+    ``SARC`` expand to their subtypes). Values are per-cohort medians
+    from OncoRef's selected summary source for each code. Both normalization
+    stages use that same source. Missing genes stay missing even if another
+    study measured them. The long all-source view retains alternative studies.
 
     By default (``canonicalize_genes=True``) the result is sliced out of the
     **full canonical matrices** — every row keyed on one canonical ENSG so

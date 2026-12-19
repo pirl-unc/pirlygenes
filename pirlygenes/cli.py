@@ -361,8 +361,9 @@ def _build_parser() -> HelpArgumentParser:
             "patients express each gene of a panel above clean-TPM or within-\n"
             "sample percentile thresholds, and compute greedy co-occurrence-\n"
             "aware coverage. Auto mode uses oncoref source-scale metadata to\n"
-            "avoid comparing microarray proxies as absolute TPM. Writes a\n"
-            "counts CSV + a stacked coverage bar + coverage-curve panels."
+            "avoid comparing microarray proxies as absolute TPM. Writes per-gene\n"
+            "counts and cohort coverage CSVs, stacked bars and coverage curves.\n"
+            "Cohort totals include zero hits and unresolved samples."
         ),
         epilog=(
             "Examples:\n"

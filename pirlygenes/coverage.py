@@ -437,6 +437,56 @@ def cohort_matrix(cohort, ensgs=None, *, percentile_rank=False) -> pd.DataFrame:
     return out
 
 
+@dataclass(frozen=True, slots=True)
+class PanelCoverage:
+    """Counts for a panel at one threshold, including unresolved samples."""
+
+    n_samples: int
+    n_hit: int
+    n_unknown: int
+
+    @property
+    def observed_pct(self) -> float:
+        """Percentage with an observed hit, a lower bound for incomplete panels."""
+        return 100 * self.n_hit / self.n_samples if self.n_samples else np.nan
+
+    @property
+    def upper_pct(self) -> float:
+        """Percentage if every unresolved sample were positive."""
+        return 100 * (self.n_hit + self.n_unknown) / self.n_samples if self.n_samples else np.nan
+
+
+def panel_coverage(values, threshold, *, inclusive=False) -> PanelCoverage:
+    """Count observed hits and unresolved samples without conditioning on a hit.
+
+    Parameters
+    ----------
+    values : pandas.DataFrame or numpy.ndarray
+        Panel genes by samples. Represent unmeasured genes with NaN.
+    threshold : float or array-like
+        Scalar cutoff or one cutoff per sample, in column order.
+    inclusive : bool
+        Use ≥ for percentile cutoffs. The default for absolute TPM is >.
+
+    Returns
+    -------
+    PanelCoverage
+        A single measured hit establishes positivity even if other genes are
+        missing. A negative requires a finite cutoff and a complete panel.
+    """
+    data = np.asarray(values, dtype=float)
+    cut = np.asarray(threshold, dtype=float)
+    if data.ndim != 2 or (cut.ndim and cut.shape != (data.shape[1],)):
+        raise ValueError("expected a gene-by-sample matrix and scalar or sample-aligned cutoffs")
+    if not data.shape[0]:
+        return PanelCoverage(data.shape[1], 0, data.shape[1])
+    measured = np.isfinite(data) & np.isfinite(cut)
+    hits = (data >= cut if inclusive else data > cut) & measured
+    positive = hits.any(axis=0)
+    unknown = ~positive & ~measured.all(axis=0)
+    return PanelCoverage(data.shape[1], int(positive.sum()), int(unknown.sum()))
+
+
 def greedy_coverage(mat: pd.DataFrame, threshold, *, inclusive=False):
     """Greedily order genes by marginal new patients at ``threshold``.
 
@@ -531,12 +581,17 @@ def _coverage_frame(
                 greedy_threshold.value,
                 inclusive=(mode == "percentile"),
             )
-            if cumulative:
-                names = [
-                    symbols.get(mat.index[index]) or mat.index[index]
-                    for index in order
-                ]
-                per.append((code, n, cumulative, names))
+            # An absent requested row is unmeasured for every sample. The
+            # per-gene hit table stays sparse, the cohort summary does not.
+            panel = mat.reindex(sorted(ensgs))
+            summary = panel_coverage(
+                panel, greedy_threshold.value, inclusive=(mode == "percentile")
+            )
+            names = [
+                symbols.get(mat.index[index]) or mat.index[index]
+                for index in order
+            ]
+            per.append((code, summary, cumulative, names))
 
     cols = [
         "cancer_code",
@@ -629,7 +684,9 @@ def render(
     small-multiples) into ``out_dir``. Returns a dict of written paths + the
     counts DataFrame. ``threshold_mode`` follows :func:`patient_coverage`;
     ``threshold`` is the plotted cutoff and ``thresholds`` are tabulated in the
-    CSV. Mode-appropriate defaults are 25 clean TPM or p95.
+    CSV. Mode-appropriate defaults are 25 clean TPM or p95. A separate
+    cohort coverage CSV records all plotted denominators, observed hits
+    and unknown counts, even if the per-gene hit table is empty.
     """
     import matplotlib
     matplotlib.use("Agg")
@@ -663,10 +720,19 @@ def render(
     counts.sort_values(["cancer_code", plot_threshold.count_col],
                        ascending=[True, False]).to_csv(csv_path, index=False)
 
-    per.sort(key=lambda t: t[2][-1])  # ascending plateau -> broadest at top
+    per.sort(key=lambda t: t[1].observed_pct)  # ascending plateau -> broadest at top
 
     paths = {"counts_csv": str(csv_path)}
     if per:
+        summary_path = out / f"{slug}_cohort_coverage_{plot_threshold.slug}.csv"
+        pd.DataFrame([
+            {"cancer_code": code, **metadata[code], "threshold": plot_threshold.slug,
+             "n_samples": summary.n_samples, "n_hit": summary.n_hit,
+             "n_unknown": summary.n_unknown, "observed_pct": summary.observed_pct,
+             "upper_pct": summary.upper_pct}
+            for code, summary, _, _ in per
+        ]).to_csv(summary_path, index=False)
+        paths["coverage_csv"] = str(summary_path)
         paths["stacked_bar"] = str(_stacked_bar(
             per,
             label,
@@ -715,8 +781,11 @@ def _stacked_bar(per, label, threshold, path, plt):
 
     fig, ax = plt.subplots(figsize=(13, max(6, len(per) * 0.28)))
     labels = []
-    for y, (code, n, cum, names) in enumerate(per):
-        labels.append(f"{gsc.format_cancer_code_label(code)}  (n={n})")
+    for y, (code, summary, cum, names) in enumerate(per):
+        labels.append(f"{gsc.format_cancer_code_label(code)}  (n={summary.n_samples}, "
+                      f"{summary.n_unknown} unknown)")
+        if not cum:
+            ax.text(0.6, y, "0 observed", va="center", fontsize=7, color="#445469")
         left, prev = 0.0, 0.0
         for j, (nm, c) in enumerate(zip(names, cum)):
             marg = (c - prev) * 100
@@ -746,23 +815,27 @@ def _stacked_bar(per, label, threshold, path, plt):
 def _coverage_curves(per, label, threshold, path, plt):
     """Small-multiples of each cohort's greedy coverage curve (sorted by
     plateau, broadest first)."""
-    ordered = sorted(per, key=lambda t: t[2][-1], reverse=True)
-    ncol = 6
+    ordered = sorted(per, key=lambda t: t[1].observed_pct, reverse=True)
+    ncol = min(6, len(ordered))
     nrow = (len(ordered) + ncol - 1) // ncol
-    fig, axes = plt.subplots(nrow, ncol, figsize=(ncol * 2.5, nrow * 1.9),
+    fig, axes = plt.subplots(nrow, ncol, figsize=(max(6, ncol * 2.5), max(3, nrow * 1.9)),
                              sharex=True, sharey=True, squeeze=False)
     axes = axes.ravel()
-    for ax, (code, n, cum, names) in zip(axes, ordered):
-        xs = range(1, len(cum) + 1)
-        ax.plot(xs, [c * 100 for c in cum], color="#b5179e", lw=1.2)
-        ax.fill_between(xs, [c * 100 for c in cum], alpha=0.15, color="#b5179e")
+    limit = max(1, max(len(cum) for _, _, cum, _ in ordered))
+    for ax, (code, summary, cum, names) in zip(axes, ordered):
+        xs = range(len(cum) + 1)
+        ys = [0.0] + [c * 100 for c in cum]
+        ax.plot(xs, ys, color="#b5179e", marker="o", ms=2, lw=1.2)
+        ax.fill_between(xs, ys, alpha=0.15, color="#b5179e")
+        if not cum:
+            ax.axhline(0, color="#b5179e", lw=1.2)
         for x, (nm, c) in enumerate(zip(names[:3], cum[:3]), start=1):
             ax.annotate(nm, (x, c * 100), fontsize=4, rotation=45,
                         textcoords="offset points", xytext=(1, 2))
-        ax.set_title(f"{gsc.format_cancer_code_label(code)} (n={n}) "
-                     f"{cum[-1]*100:.0f}%", fontsize=7)
-        ax.set_xlim(0, 25)
-        ax.set_ylim(0, 100)
+        ax.set_title(f"{gsc.format_cancer_code_label(code)} (n={summary.n_samples}) "
+                     f"{summary.observed_pct:.0f}% observed, {summary.n_unknown} unknown", fontsize=7)
+        ax.set_xlim(0, limit + 0.2)
+        ax.set_ylim(-3, 104)
         ax.tick_params(labelsize=5)
         ax.grid(alpha=0.25)
     for ax in axes[len(ordered):]:

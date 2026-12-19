@@ -23,6 +23,8 @@ detail.
 
 ## Understand expression data
 
+- [Technical report](technical-report.md) covers source selection, missing
+  measurements and interpretation of cancer–testis antigen coverage.
 - [Reference-expression delegation parity](reference-expression-parity.md) —
   the current pirlygenes/oncoref ownership boundary, compatibility transforms,
   and validation strategy.

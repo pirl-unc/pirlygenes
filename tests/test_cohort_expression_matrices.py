@@ -183,7 +183,22 @@ def test_matrices_include_cmn_and_ifs_from_the_owner_manifest():
     sources = set(matrices.provenance["source_cohort"].astype(str))
     assert "GSE11482_GADD_2010_CMN" in sources
     assert "TREEHOUSE_POLYA_25_01" in sources
-    assert "TREEHOUSE_RIBOD_25_01" in sources
+    assert "TREEHOUSE_RIBOD_25_01" not in sources
+
+
+def test_nutm_matrix_matches_selected_unc_summary():
+    matrices = cohort_expression_matrices("NUTM", genes=["TP53", "PRAME"])
+    assert matrices.provenance["source_cohort"].tolist() == ["UNC_NUTM1"]
+    assert matrices.provenance["n_samples"].tolist() == [3]
+    for mode, table in [("tpm", matrices.tpm), ("tpm_clean", matrices.clean_tpm)]:
+        owner = oncoref.cancer_reference_expression(
+            "NUTM", genes=["TP53", "PRAME"], normalize=mode, sample_qc="all",
+            reference_source="summary_rows", format="long",
+        )
+        wanted = owner.set_index("Symbol")["expression"]
+        actual = table.set_index("Symbol")["NUTM"]
+        for symbol in ("TP53", "PRAME"):
+            assert actual[symbol] == pytest.approx(wanted[symbol], abs=1e-6)
 
 
 def test_aggregate_code_expands_in_matrices():
@@ -971,3 +986,25 @@ def test_canonicalize_false_reuses_cached_cohort_positions(monkeypatch):
 
     assert calls == [True]
     assert set(long["cancer_code"]) == {COHORT_A}
+
+
+@pytest.mark.parametrize("canonical", [True, False])
+def test_matrix_source_selection_precedes_gene_filtering(monkeypatch, tmp_path, canonical):
+    import pandas as pd
+
+    tp53 = "ENSG00000141510"
+    egfr = "ENSG00000146648"
+    alternative = {"source_cohort": "TREEHOUSE_POLYA_25_01"}
+    selected = {"source_cohort": "UNC_NUTM1"}
+    fake = pd.DataFrame([
+        {**_fixture_row(tp53, "NUTM", "v1", 42.0), **alternative},
+        {**_fixture_row(egfr, "NUTM", "v1", 8.0), **alternative},
+        {**_fixture_row(tp53, "NUTM", "v1", 3.0), **selected},
+    ])
+    _install_fake_reference(monkeypatch, fake)
+    _disable_precomputed_matrices(monkeypatch, tmp_path)
+    matrix = cohort_expression_matrices("NUTM", canonicalize_genes=canonical)
+    assert matrix.tpm["NUTM"].tolist() == [3.0]
+    assert matrix.clean_tpm["NUTM"].tolist() == [3.0]
+    assert matrix.provenance["source_cohort"].tolist() == ["UNC_NUTM1"]
+    assert cohort_expression_matrices("NUTM", genes=[egfr], canonicalize_genes=canonical).tpm.empty

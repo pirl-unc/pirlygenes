@@ -376,7 +376,6 @@ def _derive_filtered_summary_from_cache(
 ) -> Optional[pd.DataFrame]:
     """Derive a source-filtered summary view when all codes are cached unfiltered."""
     import oncoref
-    from oncoref import expression as oncoref_expression
 
     cache = _delegated_cache()
     entries = []
@@ -401,21 +400,6 @@ def _derive_filtered_summary_from_cache(
         source_cohort=delegated_source_cohort,
         exclude_microarray_proxy=exclude_microarray_proxy,
     )
-    invalid_scales = getattr(
-        oncoref_expression,
-        "INVALID_SOURCE_SCALE_CLASSES",
-        frozenset({"invalid_legacy_tpm"}),
-    )
-    if (
-        "source_scale_class" in avail_df.columns
-        and (
-            avail_df["available"].fillna(False)
-            & avail_df["source_scale_class"].astype("string").isin(invalid_scales)
-        ).any()
-    ):
-        # Preserve upstream ValueError for explicitly requested invalid sources.
-        return None
-
     out = _reassemble_cached_entries(entries)
     if delegated_source_cohort is not None and "source_cohort" in out.columns:
         raw_cohorts = (
@@ -487,6 +471,20 @@ def _fetch_delegated_summary_frame(
     )
 
     if delegated_source_cohort is not None or exclude_microarray_proxy:
+        # Check individual studies before either cache. A readable sibling
+        # can mask an invalid source in the single-row availability view.
+        # Let the owner enforce explicit rejection vs implicit omission.
+        availability = oncoref.cancer_reference_expression_availability(
+            cancer_types=summary_codes,
+            normalize=delegated_mode,
+            sample_qc="all",
+            reference_source="summary_rows_all",
+            source_cohort=delegated_source_cohort,
+            exclude_microarray_proxy=exclude_microarray_proxy,
+            all_sources=True,
+        )
+        if availability["missing_reason"].eq("invalid_source_scale").any():
+            return _call_oncoref(summary_codes, include_prov=True)
         derived = _derive_filtered_summary_from_cache(
             summary_codes=summary_codes,
             delegated_mode=delegated_mode,

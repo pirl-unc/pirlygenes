@@ -113,7 +113,7 @@ def test_availability_keys_match_summary_plus_artifact_only_union():
     assert actual_keys == summary_keys | artifact_only_keys
 
 
-def test_availability_keys_match_the_pirlygenes_matrix_provenance():
+def test_wide_matrix_provenance_matches_selected_sources_within_availability():
     provenance = accessors._canonicalize_source_cohort_ids(
         pd.read_parquet(
             accessors._cohort_matrices_root()
@@ -132,8 +132,18 @@ def test_availability_keys_match_the_pirlygenes_matrix_provenance():
         .astype(str)
         .itertuples(index=False, name=None),
     ))
+    selected = oncoref.cancer_reference_expression_availability(
+        normalize="tpm_clean", sample_qc="all",
+        reference_source="summary_rows", all_sources=False,
+    )
+    selected_keys = set(
+        selected.loc[selected["available"], ["cancer_code", "source_cohort"]]
+        .astype(str).itertuples(index=False, name=None)
+    )
+    assert provenance["cancer_code"].is_unique
+    assert expected_keys == selected_keys
     assert expected_keys <= actual_keys
-    assert actual_keys == expected_keys
+    assert ("NUTM", "TREEHOUSE_POLYA_25_01") in actual_keys - expected_keys
     assert not any("TCGA_SUBSET" in cohort for _, cohort in actual_keys)
 
 

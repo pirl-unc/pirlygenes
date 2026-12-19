@@ -1,25 +1,25 @@
 {
   "artifact_type": "pirlygenes.cohort-expression-matrices",
   "built_from": {
-    "data_version": "5.23.32",
+    "data_version": "5.23.33",
     "package": "oncoref",
-    "package_version": "1.66.1"
+    "package_version": "1.67.29"
   },
   "canonical_gene_ids": true,
-  "pirlygenes_data_version": "6.4.6",
+  "pirlygenes_data_version": "6.5.3",
   "schema_version": 1,
   "tables": {
     "clean_tpm": {
       "file": "clean_tpm.parquet",
-      "rows": 64835
+      "rows": 80827
     },
     "provenance": {
       "file": "provenance.parquet",
-      "rows": 156
+      "rows": 144
     },
     "tpm": {
       "file": "tpm.parquet",
-      "rows": 64835
+      "rows": 80827
     }
   }
 }
