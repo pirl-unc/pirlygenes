@@ -179,3 +179,48 @@ def test_factor_table_preserves_non_peptide_metrics_without_proteome(
                            if column.startswith("cta_9mer_load_")]
     finally:
         factors.cta_metric_table.cache_clear()
+
+
+def test_tmb_membership_uses_direct_checked_medians_and_preserves_evidence():
+    cohorts = {code: [code] for code in (
+        "CRC", "COAD", "READ", "SARC", "RB", "HL", "UCEC_CNH", "UCEC_CNL", "NPC", "NUTM",
+    )}
+    table = counts.tmb_source_table(cohorts).set_index("cancer_code")
+    assert table.loc["CRC", "tmb_mut_mb"] == 4.5
+    assert table.loc["CRC", "reference"] == "PMID:30151257"
+    assert table.loc["CRC", "in_collapsed"]
+    assert not table.loc[["COAD", "READ"], "in_collapsed"].any()
+    assert table.loc["NUTM", "in_primary"]
+    assert not table.loc["SARC", "in_primary"]
+    for code in ("RB", "HL", "UCEC_CNH", "UCEC_CNL", "NPC"):
+        assert not table.loc[code, "in_primary"]
+        assert table.loc[code, "in_mixed_sensitivity"]
+        assert table.loc[code, "tmb_assay"]
+    assert table.loc["RB", "tmb_statistic"] == "mean"
+    assert table.loc["NPC", "source_review_status"] == "source_checked_proxy"
+    assert not table.loc[table.n_expression_samples.eq(0), "in_primary"].any()
+    axis = counts._tmb_axis()._replace(values={"COAD": 4.5, "READ": 3.6})
+    assert counts._select_codes(cohorts, axis, set(), True) == []
+
+
+def test_no_hit_curves_and_scatter_keep_denominators(tmp_path, monkeypatch):
+    from pirlygenes.coverage import Threshold
+
+    mat = pd.DataFrame({"a": [0, 25], "b": [np.nan, 0]}, index=["PRAME", "MAGEA3"])
+    cohorts = {"CRC": ["a", "a"], "NUTM": ["b"], "SKCM": []}
+    threshold = Threshold("tpm", 25)
+    for code, unknown in (("CRC", 0), ("NUTM", 1)):
+        order, gains, summary = counts.coverage_curve(mat, cohorts[code], threshold)
+        assert order == gains == []
+        assert (summary.n_samples, summary.n_hit, summary.n_unknown) == (1, 0, unknown)
+    monkeypatch.setattr(counts, "FIGDIR", tmp_path)
+    points = []
+    monkeypatch.setattr(counts, "_scatter_points", lambda fig, ax, xs, ys, pts, color: points.extend(pts))
+    counts._cta_vs_x(mat, cohorts, {}, threshold)
+    assert points == [("CRC", 1, 0, 4.5), ("NUTM", 1, 0, 1.0)]
+    counts._coverage_every_cohort(mat, cohorts, {}, threshold)
+    counts._stacked_coverage_bars(mat, cohorts, {}, threshold)
+    assert sorted(p.name for p in (tmp_path / "cta_coverage").rglob("*.png")) == [
+        "cta_coverage_CRC.png", "cta_coverage_NUTM.png",
+    ]
+    assert (tmp_path / "cta_stacked_coverage" / f"{threshold.slug}.png").is_file()

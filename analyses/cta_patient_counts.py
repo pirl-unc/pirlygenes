@@ -7,7 +7,11 @@ how many *new* patients do I pick up". Those need per-sample values.
 This script consumes oncoref's published per-cohort source matrices. Cohort
 routing, sample selection, gene canonicalization, and source-version ownership
 therefore match the public reference layer without importing a pirlygenes
-builder or reading its retired expression cache. It emits four artifacts:
+builder or reading its retired expression cache. Percentiles use the measured
+background of each source. The union table includes all samples, observed
+panel hits and unresolved counts. cta_tmb_sources.csv records assay, source,
+statistic and membership for the primary and sensitivity comparisons.
+Other outputs include
 
   1. cta_patient_counts.csv         — for every CTA × cohort, the number and %
                                       of measured patients above 25 / 50 clean TPM.
@@ -36,7 +40,7 @@ import numpy as np
 import pandas as pd
 
 from pirlygenes import gene_sets_cancer as gsc
-from pirlygenes.coverage import Threshold
+from pirlygenes.coverage import Threshold, panel_coverage
 from pirlygenes.coverage import greedy_coverage as _pkg_greedy_coverage
 from _cta_metrics import fold_specific_9mer_weights
 
@@ -369,14 +373,12 @@ def per_cohort_union_counts(mat, cohorts, ensg_to_sym, pctile_cutoffs=None):
         rec = {"cancer_code": code, "n_samples": len(cols),
                "normalization": "tpm_clean"}
         for suffix, panel in (("", values), ("_nomage", values[~is_mage])):
-            complete = np.isfinite(panel).all(axis=0)
             for threshold in thresholds:
                 cutoff = threshold.cutoff(cols, pctile_cutoffs)
-                positive = threshold.compare(panel, cutoff).any(axis=0)
-                known_negative = complete & np.isfinite(cutoff)
+                summary = panel_coverage(panel, cutoff, inclusive=threshold.kind == "percentile")
                 key = threshold.count_suffix + suffix
-                rec[f"n_any_{key}"] = int(positive.sum())
-                rec[f"n_unknown_{key}"] = int((~positive & ~known_negative).sum())
+                rec[f"n_any_{key}"] = summary.n_hit
+                rec[f"n_unknown_{key}"] = summary.n_unknown
         rows.append(rec)
     return pd.DataFrame(rows)
 
@@ -402,29 +404,19 @@ def burden_sample_cohorts(cohorts):
     return {c: sorted(s) for c, s in categories.items()}, members
 
 
-def greedy_coverage(mat, samples, threshold, pctile_cutoffs=None):
-    """Co-occurrence-aware: greedily order CTAs by marginal NEW patients (>thr).
-    Returns (ordered_row_positions, cumulative_fraction, n_total).
+def cohort_panel(mat, samples, threshold, pctile_cutoffs=None):
+    """Align the sample union and its thresholds for both summaries and curves."""
+    cols = list(dict.fromkeys(s for s in samples if s in mat.columns))
+    cut = threshold.cutoff(cols, pctile_cutoffs)
+    return mat[cols], cut, threshold.kind == "percentile"
 
-    Thin CTA-specific wrapper around :func:`pirlygenes.coverage.greedy_coverage`
-    (the single source of truth for the greedy marginal-gain loop): it subsets
-    the matrix to this cohort's sample columns and resolves ``threshold`` —
-    either a scalar TPM, or a :class:`Threshold` (TPM / within-sample
-    percentile) whose per-sample cutoff vector broadcasts against the matrix —
-    then delegates the loop. Row positions are relative to ``mat`` (the column
-    subset preserves row order), so existing ``mat.index[i]`` callers are
-    unaffected."""
-    cols = [s for s in samples if s in mat.columns]
-    cut = (threshold.cutoff(cols, pctile_cutoffs)
-           if isinstance(threshold, Threshold) else threshold)
-    return _pkg_greedy_coverage(
-        mat[cols],
-        cut,
-        inclusive=(
-            isinstance(threshold, Threshold)
-            and threshold.kind == "percentile"
-        ),
-    )
+
+def coverage_curve(mat, samples, threshold, pctile_cutoffs=None):
+    """Greedy gains can be empty even when a cohort has measured samples."""
+    panel, cut, inclusive = cohort_panel(mat, samples, threshold, pctile_cutoffs)
+    summary = panel_coverage(panel, cut, inclusive=inclusive)
+    order, cum, _ = _pkg_greedy_coverage(panel, cut, inclusive=inclusive)
+    return order, cum, summary
 
 
 def main():
@@ -514,6 +506,7 @@ def main():
     # emit a MAGE-excluded union so addressability can show a "without MAGE" panel.
     union_df = per_cohort_union_counts(mat, cohorts, ensg_to_sym, pctile_cuts)
     union_df.to_csv(FIGDIR / "cta_union_counts.csv", index=False)
+    tmb_source_table(cohorts).to_csv(FIGDIR / "cta_tmb_sources.csv", index=False)
     # also a STABLE, tracked copy so other analyses (the aPD1 cta_burden) can read
     # the %-patients->=1-CTA->=95th-percentile coverage without hunting run dirs.
     union_df.to_csv(OUT / "_cta_union_counts.csv", index=False)
@@ -605,8 +598,7 @@ def main():
 
     # Within-sample percentile-rank thresholds (after clean-TPM): a CTA is "on"
     # in a sample if its TPM is at/above that sample's Nth-percentile across all
-    # genes. Pipeline-robust (rank harmonizes across quantification pipelines).
-    # The cutoffs are cached after the first compute.
+    # measured genes. The source-specific backgrounds can differ.
     if not args.no_percentiles:
         print(f"[+] within-sample percentile thresholds {PERCENTILES}", flush=True)
         cutoffs = owner_pctile_cuts
@@ -706,8 +698,8 @@ def _stacked_coverage_bars(mat, cohorts, ensg_to_sym, thr, pctile_cutoffs=None,
     # Per cohort: ordered (cta_symbol, marginal_pct) contributions.
     rows = []
     for code in cohorts:
-        order, cum, n = greedy_coverage(mat, cohorts[code], thr, pctile_cutoffs)
-        if not cum:
+        order, cum, summary = coverage_curve(mat, cohorts[code], thr, pctile_cutoffs)
+        if not summary.n_samples:
             continue
         segs, prev = [], 0.0
         for i, idx in enumerate(order):
@@ -716,7 +708,10 @@ def _stacked_coverage_bars(mat, cohorts, ensg_to_sym, thr, pctile_cutoffs=None,
             prev = cum[i]
             if marg > 0:
                 segs.append((sym, marg))
-        rows.append({"code": code, "n": n, "peak": cum[-1] * 100, "segs": segs})
+        rows.append({"code": code, "n": summary.n_samples, "unknown": summary.n_unknown,
+                     "peak": summary.observed_pct, "segs": segs})
+    if not rows:
+        return
     rows.sort(key=lambda r: r["peak"])  # ascending -> broadest at top after barh
 
     # Global CTA color map: order CTAs by total marginal contribution so the
@@ -729,10 +724,12 @@ def _stacked_coverage_bars(mat, cohorts, ensg_to_sym, thr, pctile_cutoffs=None,
     cta_color, fam_order, fam_base, _members = _family_color_map(
         [c for c, _ in tot.most_common()])
 
-    labels = [f"{_display_code(r['code'])}  (n={r['n']})" for r in rows]
+    labels = [f"{_display_code(r['code'])}  (n={r['n']}, {r['unknown']} unknown)" for r in rows]
     hgt = max(6, len(rows) * 0.28)
     fig, ax = plt.subplots(figsize=(13, hgt))
     for y, r in enumerate(rows):
+        if not r["segs"]:
+            ax.text(0.6, y, "0 observed", va="center", fontsize=7, color="#445469")
         left = 0.0
         for j, (sym, marg) in enumerate(r["segs"]):
             ax.barh(y, marg, left=left, color=cta_color.get(sym, "#cccccc"),
@@ -745,16 +742,16 @@ def _stacked_coverage_bars(mat, cohorts, ensg_to_sym, thr, pctile_cutoffs=None,
             left += marg
     ax.set_yticks(range(len(rows)))
     ax.set_yticklabels(labels, fontsize=7)
-    ax.set_xlabel(f"Patients with ≥1 CTA {thr.xlabel}")
+    ax.set_xlabel(f"Samples with ≥1 observed CTA {thr.xlabel}")
     ax.set_xlim(0, 100)
     _pct_axis(ax, "x")
     ax.grid(axis="x", alpha=0.3)
     handles = [Patch(color=fam_base[f], label=f) for f in fam_order]
-    ax.legend(handles=handles, loc="lower right", fontsize=6,
-              title="antigen family", ncol=2, handlelength=1.1,
-              labelspacing=0.25, columnspacing=1.0)
-    ax.set_title(f"CTA coverage by cancer type, by each CTA's new-patient "
-                 f"share ({thr.xlabel})", fontsize=11)
+    if handles:
+        ax.legend(handles=handles, loc="lower right", fontsize=6,
+                  title="antigen family", ncol=2, handlelength=1.1,
+                  labelspacing=0.25, columnspacing=1.0)
+    ax.set_title(f"Observed coverage added by each CTA ({thr.xlabel})", fontsize=11)
     fig.text(0.99, 0.005, f"{len(rows)} per-sample cohorts (others summary-only)",
              ha="right", fontsize=6, color="gray")
     fig.tight_layout()
@@ -902,11 +899,14 @@ def _add_subtype_intermediates(cohorts):
     return cohorts
 
 
-def _select_codes(cohorts, val_map, exclude, collapse_subtypes):
-    """Return ``[(code, x)]`` for the codes to plot. Drops grand aggregates and
-    codes with no x value. When ``collapse_subtypes``, molecular leaf subtypes
-    are replaced by their one-level joint cohort (:func:`_subtype_collapse_map`)
-    with a sample-weighted-mean x value across the leaves."""
+def _select_codes(cohorts, xaxis, exclude, collapse_subtypes):
+    """Select actual TMB observations. Never combine medians from subtypes."""
+    val_map = xaxis.values
+    if xaxis.short in {"tmb", "tmb_mixed"}:
+        collapse = _subtype_collapse_map() if collapse_subtypes else {}
+        return [(code, val_map[code]) for code in cohorts
+                if code not in exclude and code not in collapse and code in val_map]
+    # The other axes retain their existing weighted subtype summaries.
     agg = set(gsc.cohort_aggregates().keys())
     collapse = _subtype_collapse_map() if collapse_subtypes else {}
     intermediates = set(collapse.values())
@@ -1019,15 +1019,62 @@ def _axis_value_map(raw: dict) -> dict:
 
 
 @lru_cache(maxsize=1)
-def _tmb_axis() -> _XAxis:
-    # Computed sarcoma aggregates (SARC, SARC_RMS, …) have no single honest TMB —
-    # their expression is a grand union over subtypes spanning a ~4× TMB range —
-    # so they are excluded by the aggregate-code filter and only subtype-level
-    # atoms (each with its own curated TMB) are plotted. (SARC-TMB scope fix.)
+def tmb_evidence():
+    """Direct registry records, including exclusions for the audit table."""
+    from oncoref import tmb
+
+    records = tmb.cancer_tmb_record(inherit=False)
+    aggregates = set(gsc.cohort_aggregates())
+    rows = {}
+    for code, record in records.items():
+        value = record["tmb_mut_mb"]
+        numeric = pd.notna(value) and np.isfinite(value)
+        # Bulk SARC expression spans more than the cited soft-tissue subset.
+        # CRC has its own aggregate study, independent of COAD and READ.
+        matched = code not in aggregates or record["source_scope"] == "aggregate_source"
+        rows[code] = {
+            **record,
+            "eligible_median": bool(numeric and matched
+                                    and record["tmb_statistic"] == "median"
+                                    and record["source_review_status"] == "source_checked"),
+            "eligible_mixed": bool(numeric and matched),
+        }
+    return rows
+
+
+@lru_cache(maxsize=2)
+def _tmb_axis(*, mixed=False) -> _XAxis:
+    key = "eligible_mixed" if mixed else "eligible_median"
+    values = {code: row["tmb_mut_mb"] for code, row in tmb_evidence().items() if row[key]}
     return _XAxis(
-        "tmb", "TMB",
-        "median tumor mutational burden (mut/Mb)", True,
-        _axis_value_map(gsc.cancer_tmb()), 3.0, "antigen-rich / mutation-poor")
+        "tmb_mixed" if mixed else "tmb",
+        "TMB (mixed-statistic sensitivity)" if mixed else "TMB",
+        ("TMB estimates including proxies and nonmedians (mut/Mb)" if mixed else
+         "Source-checked median tumor mutational burden (mut/Mb)"),
+        True, values, 3.0, "")
+
+
+def tmb_source_table(cohorts):
+    """Audit the actual coverage plot sets, including cohorts missing TMB."""
+    samples = {code: len(set(cols)) for code, cols in cohorts.items() if cols}
+    primary = _select_codes(samples, _tmb_axis(), set(), False)
+    collapsed = _select_codes(samples, _tmb_axis(), set(), True)
+    parents = _parent_code_map()
+    sets = {
+        "in_primary": dict(primary),
+        "in_subtypes_only": dict(_drop_covered_parents(primary, parents)),
+        "in_collapsed": dict(_drop_covered_parents(collapsed, parents)),
+        "in_mixed_sensitivity": dict(_select_codes(samples, _tmb_axis(mixed=True), set(), False)),
+    }
+    fields = ("tmb_mut_mb", "tmb_statistic", "tmb_assay", "estimate_type",
+              "source_scope", "source_review_status", "reference", "source_locator",
+              "n_samples", "missing_reason")
+    return pd.DataFrame([
+        {"cancer_code": code, "n_expression_samples": samples.get(code, 0),
+         **{name: code in members for name, members in sets.items()},
+         **{field: tmb_evidence().get(code, {}).get(field) for field in fields}}
+        for code in sorted(set(cohorts) | set(tmb_evidence()))
+    ]).rename(columns={"n_samples": "n_tmb_samples"})
 
 
 @lru_cache(maxsize=1)
@@ -1132,6 +1179,7 @@ def _emit_coverage(mat, cohorts, ensg_to_sym, thr, cutoffs=None):
                     slug_suffix="_collapsed", drop_covered_parents=True,
                     collapse_subtypes=True)
         if is_tmb:
+            _cta_vs_x(mat, cohorts, ensg_to_sym, thr, cutoffs, xaxis=_tmb_axis(mixed=True))
             _cta_vs_x(mat, cohorts, ensg_to_sym, thr, cutoffs, xaxis=xa,
                         exclude=frozenset({"HEPB"}), slug_suffix="_noHEPB")
             _cta_vs_x(mat, cohorts, ensg_to_sym, thr, cutoffs, xaxis=xa,
@@ -1162,13 +1210,16 @@ def _cta_vs_x(mat, cohorts, ensg_to_sym, thr, pctile_cutoffs=None,
     import matplotlib.pyplot as plt
 
     xaxis = xaxis or _tmb_axis()
-    plan = _select_codes(cohorts, xaxis.values, exclude, collapse_subtypes)
+    plan = _select_codes(cohorts, xaxis, exclude, collapse_subtypes)
     pts = []
+    summaries = {}
     for code, val in plan:
-        order, cum, n = greedy_coverage(mat, cohorts[code], thr, pctile_cutoffs)
-        if not cum:
+        panel, cut, inclusive = cohort_panel(mat, cohorts[code], thr, pctile_cutoffs)
+        summary = panel_coverage(panel, cut, inclusive=inclusive)
+        if not summary.n_samples:
             continue
-        pts.append((code, n, cum[-1] * 100, val))
+        summaries[code] = summary
+        pts.append((code, summary.n_samples, summary.observed_pct, val))
     if drop_covered_parents:
         pts = _drop_covered_parents(pts, _parent_code_map())
     if not pts:
@@ -1187,7 +1238,12 @@ def _cta_vs_x(mat, cohorts, ensg_to_sym, thr, pctile_cutoffs=None,
     # Headroom above 100% so cohorts at the coverage ceiling (e.g. ATRT, NUTM)
     # show their full marker instead of a clipped half-dot.
     Y_TOP = 105
-    ax.set_ylim(0, Y_TOP)
+    ax.set_ylim(-4, Y_TOP)
+    if any(summaries[code].n_unknown for code, *_ in pts):
+        upper = [summaries[code].upper_pct for code, *_ in pts]
+        ax.vlines(xs, ys, upper, color="#8393a5", linewidth=1, zorder=1)
+        fig.text(0.01, 0.008, "Dots show observed hits. Lines extend to coverage if all "
+                 "unresolved samples were positive.", fontsize=8, color="#445469")
 
     # Shade the "therapy-attractive" sweet spot: high CTA coverage (>=50%) at the
     # attractive x side. Low-x for TMB (CTA therapy wins where the tumor is
@@ -1211,7 +1267,7 @@ def _cta_vs_x(mat, cohorts, ensg_to_sym, thr, pctile_cutoffs=None,
 
     _scatter_points(fig, ax, xs, ys, pts, color_by)
     ax.set_xlabel(xaxis.label)
-    ax.set_ylabel(f"Patients with ≥1 CTA {thr.xlabel}")
+    ax.set_ylabel(f"Samples with ≥1 observed CTA {thr.xlabel}")
     _pct_axis(ax, "y")                       # coverage plateau is a percentage
     if xaxis.pct:
         _pct_axis(ax, "x")
@@ -1235,7 +1291,7 @@ def _cta_vs_x(mat, cohorts, ensg_to_sym, thr, pctile_cutoffs=None,
     ax.set_title(f"CTA coverage vs {xaxis.title} by cancer type "
                  f"({thr.xlabel}, n={len(pts)} cohorts{ex_note}{sub_note}{col_note})",
                  fontsize=10)
-    fig.tight_layout()
+    fig.tight_layout(rect=(0, 0.03, 1, 1))
     slug_dir = f"cta_coverage_vs_{xaxis.short}"
     if color_by is not None:
         slug_dir += f"_colorby_{color_by.short}"
@@ -1286,10 +1342,10 @@ def _metric_vs_x(mat, cohorts, thr, value_fn, ylabel, slug_base, *,
     import matplotlib.pyplot as plt
 
     xaxis = xaxis or _tmb_axis()
-    plan = _select_codes(cohorts, xaxis.values, exclude, collapse_subtypes)
+    plan = _select_codes(cohorts, xaxis, exclude, collapse_subtypes)
     pts = []
     for code, val in plan:
-        cols = [s for s in cohorts[code] if s in mat.columns]
+        cols = list(dict.fromkeys(s for s in cohorts[code] if s in mat.columns))
         if not cols:
             continue
         pts.append((code, len(cols), value_fn(mat, cols, thr, pctile_cutoffs), val))
@@ -1305,10 +1361,12 @@ def _metric_vs_x(mat, cohorts, thr, value_fn, ylabel, slug_base, *,
         ax.set_xscale("log")
     ax.set_xlim(*_xlim(xs, xaxis))
     if log_y:
-        ax.set_yscale("log")
         pos = [y for y in ys if y > 0]
-        if pos:                              # all-zero panel: leave the default
+        if pos and len(pos) == len(ys):
+            ax.set_yscale("log")
             ax.set_ylim(min(pos) * 0.7, max(pos) * 1.5)
+        elif pos:
+            ax.set_yscale("symlog", linthresh=min(pos))
     else:
         top = max(ys)
         ax.set_ylim(0, top * 1.08 if top > 0 else 1.0)
@@ -1329,7 +1387,7 @@ def _metric_vs_x(mat, cohorts, thr, value_fn, ylabel, slug_base, *,
             t.set_fontsize(5)
             t.set_position((val * 1.02 if xaxis.log else val + 0.5, y))
     ex_note = f"; excludes {', '.join(sorted(exclude))}" if exclude else ""
-    log_note = "; log y" if log_y else ""
+    log_note = {"symlog": ", symmetric log y", "log": ", log y"}.get(ax.get_yscale(), "")
     col_note = "; collapsed subtypes" if collapse_subtypes else ""
     ax.set_title(f"{ylabel} vs {xaxis.title} by cancer type "
                  f"({thr.xlabel}, n={len(pts)} cohorts{ex_note}{log_note}{col_note})",
@@ -1345,11 +1403,7 @@ def _metric_vs_x(mat, cohorts, thr, value_fn, ylabel, slug_base, *,
 
 
 def _tmb_vs_apd1():
-    """Cohort-level context scatter: median TMB (log-x) vs anti-PD-1 monotherapy
-    ORR (y), one point per cancer type with both curated. Shows the expected
-    TMB->checkpoint-response gradient and flags off-diagonal cancers (high TMB
-    yet low ORR, or low TMB yet responsive). Threshold-independent — emitted
-    once per run."""
+    """Compare checked TMB medians with the broad checkpoint inhibitor response axis."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -1411,39 +1465,46 @@ def _mean_specific_9mer_load(weights):
     return value_fn
 
 
+def draw_coverage_curve(code, names, cum, summary, thr, path):
+    """Draw a flat baseline for cohorts with no observed gains."""
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(9, 5.5))
+    ax.plot(range(len(cum) + 1), [0] + [c * 100 for c in cum],
+            marker="o", ms=3, color="#3a0ca3")
+    if not cum:
+        ax.axhline(0, color="#3a0ca3")
+        ax.text(0.5, 0.5, "No observed hits", transform=ax.transAxes, ha="center")
+    for x, (nm, c) in enumerate(zip(names[:15], cum[:15]), start=1):
+        ax.annotate(display_label(nm), (x, c * 100), fontsize=6, rotation=45,
+                    textcoords="offset points", xytext=(2, 4))
+    ax.set_xlabel("CTAs added")
+    ax.set_ylabel(f"Samples with ≥1 CTA {thr.xlabel}")
+    ax.set_title(f"{_display_code(code)} cumulative coverage "
+                 f"(n={summary.n_samples}, {summary.n_unknown} unknown)", fontsize=10)
+    ax.set_xlim(0, len(cum) + 1)
+    ax.set_ylim(-4, 108)
+    _pct_axis(ax, "y")
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(path, dpi=300)
+    plt.close(fig)
+
+
 def _coverage_every_cohort(mat, cohorts, ensg_to_sym, thr, pctile_cutoffs=None):
-    """One annotated greedy co-occurrence-aware coverage PNG per cancer type,
-    into outputs/cta_coverage/<slug>/, plus a small-multiples overview
-    sorted by how fast each cohort saturates."""
+    """One annotated greedy coverage plot per cohort with samples."""
     import matplotlib
     matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
 
     sub = FIGDIR / "cta_coverage" / thr.slug
     sub.mkdir(parents=True, exist_ok=True)
     n_written = 0
     for code in _tqdm(sorted(cohorts), f"coverage curves {thr.slug}"):
-        order, cum, n = greedy_coverage(mat, cohorts[code], thr, pctile_cutoffs)
-        if not cum:
+        order, cum, summary = coverage_curve(mat, cohorts[code], thr, pctile_cutoffs)
+        if not summary.n_samples:
             continue
         names = [ensg_to_sym.get(mat.index[i], mat.index[i]) for i in order]
-        fig, ax = plt.subplots(figsize=(9, 5.5))
-        xs = range(1, len(cum) + 1)
-        ax.plot(xs, [c * 100 for c in cum], marker="o", ms=3, color="#3a0ca3")
-        for x, (nm, c) in enumerate(zip(names[:15], cum[:15]), start=1):
-            ax.annotate(display_label(nm), (x, c * 100), fontsize=6, rotation=45,
-                        textcoords="offset points", xytext=(2, 4))
-        ax.set_xlabel("# CTAs added")
-        ax.set_ylabel(f"{_display_code(code)} patients with ≥1 CTA {thr.xlabel}")
-        ax.set_title(f"{_display_code(code)}: cumulative patient coverage "
-                     f"({thr.xlabel}, n={n})", fontsize=10)
-        ax.set_xlim(0, len(cum) + 1)  # go to this cohort's full plateau
-        ax.set_ylim(0, 100)
-        _pct_axis(ax, "y")
-        ax.grid(alpha=0.3)
-        fig.tight_layout()
-        fig.savefig(sub / f"cta_coverage_{code}.png", dpi=300)
-        plt.close(fig)
+        draw_coverage_curve(code, names, cum, summary, thr, sub / f"cta_coverage_{code}.png")
         n_written += 1
     print(f"      wrote {n_written} per-cohort coverage PNGs -> {sub}", flush=True)
 
@@ -1515,20 +1576,28 @@ def _plots(mat, cohorts, counts, ensg_to_sym, threshold, focus):
     # line per cohort. Show many cohorts and run the x-axis out to the most CTAs
     # any shown cohort needs to plateau (no arbitrary cap). ----
     curves = []
+    thr = Threshold("tpm", threshold)
     for code in cohorts:
-        order, cum, n = greedy_coverage(mat, cohorts[code], threshold)
-        if cum:
-            curves.append((code, n, cum))
+        order, cum, summary = coverage_curve(mat, cohorts[code], thr)
+        if not summary.n_samples:
+            continue
+        curves.append((code, summary, [0.0] + cum))
+        if code == focus:
+            names = [ensg_to_sym.get(mat.index[i], mat.index[i]) for i in order]
+            draw_coverage_curve(code, names, cum, summary, thr,
+                                _out_path("cta_coverage_curves", f"{focus}_t{threshold}"))
+    if not curves:
+        return
     curves.sort(key=lambda t: t[2][-1], reverse=True)
     keep = curves[:24]
     if focus in {c for c, _, _ in curves} and focus not in {c for c, _, _ in keep}:
         keep += [t for t in curves if t[0] == focus]
     cmap = matplotlib.colormaps["tab20"]
     fig, ax = plt.subplots(figsize=(11, 7))
-    for i, (code, n, cum) in enumerate(keep):
-        ax.plot(range(1, len(cum) + 1), [c * 100 for c in cum],
+    for i, (code, summary, cum) in enumerate(keep):
+        ax.plot(range(len(cum)), [c * 100 for c in cum],
                 marker="o", ms=2, lw=1.1, color=cmap(i % 20),
-                label=f"{_display_code(code)} (n={n})")
+                label=f"{_display_code(code)} (n={summary.n_samples}, {summary.n_unknown} unknown)")
     max_x = max(len(cum) for _, _, cum in keep) + 1  # most CTAs any cohort needs
     ax.set_xlabel("# CTAs in panel")
     ax.set_ylabel(f"Patients with ≥1 CTA > {threshold} TPM")
@@ -1536,33 +1605,13 @@ def _plots(mat, cohorts, counts, ensg_to_sym, threshold, focus):
                  f"(> {threshold} TPM; top {len(keep)} cohorts)",
                  fontsize=10)
     ax.set_xlim(0, max_x)
-    ax.set_ylim(0, 100)
+    ax.set_ylim(-4, 105)
     _pct_axis(ax, "y")
     ax.legend(fontsize=6, ncol=3, loc="lower right")
     ax.grid(alpha=0.3)
     fig.tight_layout()
     fig.savefig(_out_path("cta_coverage_curves", f"t{threshold}"), dpi=300)
     plt.close(fig)
-
-    # focus-cohort coverage with the CTA names annotated at each step
-    order, cum, n = greedy_coverage(mat, cohorts.get(focus, []), threshold)
-    if cum:
-        names = [ensg_to_sym.get(mat.index[i], mat.index[i]) for i in order]
-        fig, ax = plt.subplots(figsize=(9, 5.5))
-        ax.plot(range(1, len(cum) + 1), [c * 100 for c in cum],
-                marker="o", color="#3a0ca3")
-        for x, (nm, c) in enumerate(zip(names[:15], cum[:15]), start=1):
-            ax.annotate(display_label(nm), (x, c * 100), fontsize=6, rotation=45,
-                        textcoords="offset points", xytext=(2, 4))
-        ax.set_xlabel("# CTAs added")
-        ax.set_ylabel(f"% of {_display_code(focus)} patients covered")
-        ax.set_title(f"{_display_code(focus)}: cumulative patient coverage "
-                     f"(> {threshold} TPM, n={n})", fontsize=10)
-        ax.set_xlim(0, min(30, len(cum) + 1))
-        ax.grid(alpha=0.3)
-        fig.tight_layout()
-        fig.savefig(_out_path("cta_coverage_curves", f"{focus}_t{threshold}"), dpi=300)
-        plt.close(fig)
 
 
 if __name__ == "__main__":

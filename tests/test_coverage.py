@@ -314,3 +314,35 @@ def test_cli_bad_gene_set_returns_2(tmp_path):
 def test_cli_plot_no_action_returns_2():
     from pirlygenes.cli import main as cli_main
     assert cli_main(["plot"]) == 2
+
+
+@pytest.mark.parametrize("absent, unknown", [(False, 0), (True, 4)])
+def test_render_preserves_measured_zero_and_unresolved_panels(synth_source, tmp_path, absent, unknown):
+    panel = _ensg_csv(tmp_path)
+    if absent:
+        panel.write_text(panel.read_text() + "ENSG00000185686\n")
+    result = coverage.render(
+        str(panel), source_id="synth", threshold_mode="tpm",
+        threshold=100, thresholds=(100,), out_dir=tmp_path / "out",
+    )
+    assert result["counts"].empty
+    assert result["n_cohorts"] == 1
+    paths = result["paths"]
+    assert {"stacked_bar", "coverage_curves", "coverage_csv"} <= paths.keys()
+    summary = pd.read_csv(paths["coverage_csv"]).iloc[0]
+    assert summary.cancer_code == "SYNTH"
+    assert summary.n_samples == 4
+    assert summary.n_hit == summary.observed_pct == 0
+    assert summary.n_unknown == unknown
+    assert summary.upper_pct == 100 * unknown / 4
+
+
+def test_panel_coverage_uses_sample_cutoffs_and_positive_evidence():
+    from pirlygenes import panel_coverage
+
+    panel = [[25, 25, 25, 25], [float("nan"), 0, float("nan"), 0]]
+    result = panel_coverage(panel, [25, 26, 26, float("inf")], inclusive=True)
+    assert (result.n_hit, result.n_unknown, result.n_samples) == (1, 2, 4)
+    assert result.observed_pct == 25 and result.upper_pct == 75
+    with pytest.raises(ValueError, match="sample-aligned"):
+        panel_coverage(panel, [25])

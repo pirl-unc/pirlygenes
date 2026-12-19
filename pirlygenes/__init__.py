@@ -46,6 +46,7 @@ from .version import __version__
 
 if TYPE_CHECKING:
     from . import cta_policy, data_inventory, downloads
+    from .coverage import PanelCoverage, panel_coverage
     from .expression import (
         CohortExpressionMatrices,
         GeneQcClass,
@@ -210,6 +211,8 @@ if TYPE_CHECKING:
 # The submodule that defines each top-level public symbol. ``__getattr__``
 # imports the submodule on first access and caches the result in globals().
 EXPORT_MODULES = {
+    "PanelCoverage": "coverage",
+    "panel_coverage": "coverage",
     # expression
     "GeneQcClass": "expression",
     "add_tpm_columns_from_fpkm": "expression",
@@ -368,6 +371,8 @@ EXPORT_MODULES = {
 }
 
 __all__ = [
+    "PanelCoverage",
+    "panel_coverage",
     "__version__",
     # data loading
     "load_all_dataframes",

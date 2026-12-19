@@ -476,6 +476,29 @@ def _reference_long_from_summary_frame(
     codes = _resolve_cancer_types(cancer_types, expand_aggregates=True)
     if codes is not None:
         source = _reference_slice_by_codes(source, codes)
+    # A wide column represents one physical source. Select it before gene
+    # filtering, or a gene absent there can leak in from another study (#711).
+    pairs = source[["cancer_code", "source_cohort"]].drop_duplicates()
+    multiple = pairs["cancer_code"].duplicated(keep=False)
+    if multiple.any():
+        import oncoref
+
+        codes_with_alternatives = pairs.loc[multiple, "cancer_code"].unique().tolist()
+        owner = oncoref.cancer_reference_expression_availability(
+            codes_with_alternatives, normalize="tpm_clean", sample_qc="all",
+            reference_source="summary_rows", all_sources=False,
+        )
+        available = owner.loc[owner["available"]]
+        if not available["cancer_code"].is_unique:
+            raise ValueError("Multiple OncoRef selected sources for one matrix column")
+        selected = available.set_index("cancer_code")["source_cohort"].to_dict()
+        keep_pairs = pairs.loc[~multiple | pairs["source_cohort"].eq(
+            pairs["cancer_code"].map(selected)
+        )]
+        if len(keep_pairs) != pairs["cancer_code"].nunique():
+            raise ValueError("Missing OncoRef selected source for a multi-source matrix column")
+        by_code = keep_pairs.set_index("cancer_code")["source_cohort"].to_dict()
+        source = source.loc[source["source_cohort"].eq(source["cancer_code"].map(by_code))]
     if genes is not None:
         requested = [genes] if isinstance(genes, str) else list(genes)
         source = filter_to_genes(

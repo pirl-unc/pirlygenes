@@ -37,10 +37,10 @@ dependencies = [
     # restriction, clinical clearance, manifest provenance, alt-haplotype
     # Ensembl resolution, and housekeeping/normalization fixes), cancer-type
     # ontology, source/sample registries, and delegated expression mechanics
-    # (#655, #701). Materialized cohort-matrix compatibility is verified
+    # (#655, #701), and the repaired UNC RNA data (#710). Compatibility is verified
     # against oncoref's DATA_VERSION metadata rather than pinning an exact
     # wheel upper bound.
-    "oncoref>=1.67.22,<2.0.0",
+    "oncoref>=1.67.29,<2.0.0",
     "openpyxl>=3.1.0",
     "pandas>=3,<4",
     # Parquet engine for the cohort-matrix / representative / percentile
